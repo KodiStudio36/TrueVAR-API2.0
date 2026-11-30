@@ -1,0 +1,63 @@
+{% extends "legal/_layout.html" %}
+{% block title %}Cookie Policy — TrueVAR{% endblock %}
+{% block doc_title %}Cookie Policy{% endblock %}
+{% block doc %}
+<p>
+    TrueVAR uses only the cookies and browser storage listed below. Analytics runs <strong>only if you accept
+    it</strong>. Everything else is needed for the site to work.
+</p>
+
+<h2>Your choice</h2>
+<p id="cookieStatus" class="legal-note">Loading your current setting…</p>
+<p style="display:flex; gap:.6rem; flex-wrap:wrap;">
+    <button type="button" class="btn btn-primary" onclick="tvConsent.set('granted'); tvCookieStatus();">Allow analytics</button>
+    <button type="button" class="btn btn-secondary" onclick="tvConsent.set('denied'); tvCookieStatus();">Necessary only</button>
+</p>
+
+<h2>Strictly necessary</h2>
+<div class="legal-table-wrap">
+<table>
+    <thead><tr><th>Name</th><th>Type</th><th>Purpose</th><th>Expires</th></tr></thead>
+    <tbody>
+        <tr><td class="mono">{{ session_cookie_name }}</td><td>cookie (HTTP-only)</td><td>keeps you signed in</td><td>{{ session_days }} days, or when you log out</td></tr>
+        <tr><td class="mono">authToken, inviteToken</td><td>session storage</td><td>finishing sign-up and accepting a club invite</td><td>when the tab closes</td></tr>
+        <tr><td class="mono">tv_consent</td><td>local storage</td><td>remembers your cookie choice</td><td>until you clear it</td></tr>
+        <tr><td>Firebase Authentication</td><td>local storage / IndexedDB</td><td>Google sign-in on the login page</td><td>until you sign out</td></tr>
+    </tbody>
+</table>
+</div>
+
+<h2>Analytics (only with consent)</h2>
+<div class="legal-table-wrap">
+<table>
+    <thead><tr><th>Name</th><th>Provider</th><th>Purpose</th><th>Expires</th></tr></thead>
+    <tbody>
+        <tr><td class="mono">_ga, _ga_*</td><td>Google Analytics</td><td>counting visits and pages viewed</td><td>2 years</td></tr>
+    </tbody>
+</table>
+</div>
+<p>
+    If you choose "Necessary only", the Google Analytics script is never loaded. When you withdraw consent, we
+    delete the analytics cookies we can reach from this site.
+</p>
+
+<h2>Third-party content</h2>
+<p>
+    Embedded YouTube livestreams and Google Fonts are loaded from Google's servers, which receive your IP address.
+    YouTube may set its own cookies when you play a video. See
+    <a href="https://policies.google.com/technologies/cookies" target="_blank" rel="noopener">Google's cookie policy</a>.
+</p>
+
+<p>More about how we handle data: <a href="/privacy">Privacy Policy</a>.</p>
+
+<script>
+    function tvCookieStatus() {
+        const v = window.tvConsent ? tvConsent.get() : null;
+        document.getElementById("cookieStatus").textContent =
+            v === "granted" ? "You currently allow analytics cookies."
+            : v === "denied" ? "You currently allow only necessary cookies."
+            : "You haven't chosen yet. Analytics is off until you do.";
+    }
+    tvCookieStatus();
+</script>
+{% endblock %}

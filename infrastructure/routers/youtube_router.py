@@ -15,6 +15,8 @@ Mount this router in your main FastAPI app.  It provides:
 
   POST /api/youtube/stream-position     → current video position of a
                                           court's live stream (court devices)
+  POST /api/youtube/stream-sync         → court reports how much video its
+                                          OBS has sent (Stream Clock ping)
 
 In main.py:
     from infrastructure.routers.youtube_router import router as yt_router
@@ -333,8 +335,23 @@ async def delete_stream_key(key_id: str, repo=Depends(get_stream_key_repo)):
 # secret the Cloud Functions calls use).
 #
 # Precision: ± one poll interval per outage, plus the camera → encoder →
-# YouTube delay (a few seconds — compensate with YOUTUBE_SYNC_LEAD_SECONDS,
-# default 3, subtracted from every position so a link starts just early).
+# YouTube delay (YOUTUBE_SYNC_LATENCY_SECONDS, default 7, moves the start
+# of the video back by it), and YOUTUBE_SYNC_LEAD_SECONDS, default 3, is
+# subtracted from every position so a link starts just early.
+#
+# ENCODER CLOCK (preferred). The court's Stream Clock plugin (TrueVAR-core)
+# polls its OBS for how much video it has actually sent, per OBS streaming
+# session {id, start, duration, ended}, and
+#   • pings POST /api/youtube/stream-sync every ~12 min and on every stream
+#     start / stop / reconnect — sessions are merged into the clock and
+#     persisted with the gaps in youtube_sync/{broadcastId};
+#   • sends a snapshot of the sessions with every stream-position request.
+# Then
+#     position = Σ video sent by every session after actualStartTime
+# which no short drop or reconnect can skew. Used whenever the request's
+# snapshot has a running session; otherwise the wall-clock method above.
+# With both, the response carries `drift` (encoder − wall), logged when
+# above YOUTUBE_SYNC_DRIFT_WARN seconds (default 10).
 
 import asyncio
 import time
@@ -345,6 +362,11 @@ from fastapi import Header
 SYNC_POLL_SECONDS = float(os.getenv("YOUTUBE_SYNC_POLL_SECONDS", "15"))
 SYNC_MAPPING_TTL = float(os.getenv("YOUTUBE_SYNC_MAPPING_TTL", "600"))
 SYNC_LEAD_SECONDS = float(os.getenv("YOUTUBE_SYNC_LEAD_SECONDS", "3"))
+# actualStartTime is when YouTube started RECEIVING; the frame that arrived
+# then was filmed this many seconds earlier (camera → OBS → ingest). Video
+# position 0 = actualStartTime − latency. Measured ~7 s (Ilyo Cup 2026).
+SYNC_LATENCY_SECONDS = float(os.getenv("YOUTUBE_SYNC_LATENCY_SECONDS", "7"))
+SYNC_DRIFT_WARN = float(os.getenv("YOUTUBE_SYNC_DRIFT_WARN", "10"))
 SYNC_WATCH_SECONDS = 2 * 3600       # stop polling a court nobody asked about for 2 h
 SYNC_CREDS_TTL = 1800
 
@@ -378,6 +400,7 @@ class _BroadcastClock:
         self.stream_status: Optional[str] = None
         self.last_asked: float = 0.0
         self.loaded = False                         # gaps read from Firestore
+        self.sessions: dict = {}                    # OBS sessions: id -> {start, duration, ended}
 
     def lost_before(self, t: float) -> float:
         lost = sum(max(0.0, min(b, t) - a) for a, b in self.gaps if a < t)
@@ -391,6 +414,65 @@ class _BroadcastClock:
         if self.ended_at is not None:
             t = min(t, self.ended_at)
         return max(0.0, (t - self.started_at) - self.lost_before(t))
+
+    # ── encoder clock (Stream Clock sessions) ───────────────────────────
+    @staticmethod
+    def _clean_sessions(sessions) -> dict:
+        out = {}
+        for s in sessions or []:
+            s = s if isinstance(s, dict) else s.model_dump()
+            sid, start, dur = str(s.get("id") or ""), s.get("start"), s.get("duration")
+            if sid and isinstance(start, (int, float)) and isinstance(dur, (int, float)) and dur >= 0:
+                out[sid] = {"start": float(start), "duration": float(dur), "ended": bool(s.get("ended"))}
+        return out
+
+    def merge_sessions(self, sessions) -> bool:
+        """Keeps the longest duration seen per session. True if anything
+        new is worth persisting (a new session, it ended, or it grew)."""
+        changed = False
+        for sid, s in self._clean_sessions(sessions).items():
+            cur = self.sessions.get(sid)
+            if cur is None:
+                self.sessions[sid] = s
+                changed = True
+                continue
+            if s["duration"] > cur["duration"] + 0.5 or (s["ended"] and not cur["ended"]):
+                changed = True
+            cur["duration"] = max(cur["duration"], s["duration"])
+            cur["ended"] = cur["ended"] or s["ended"]
+        return changed
+
+    def encoder_position_at(self, t: float, snapshot) -> Optional[float]:
+        """
+        Seconds of video YouTube recorded up to t, from what OBS sent. The
+        snapshot (sessions as the court saw them at t) is exact for t and
+        wins over what is stored; stored sessions fill in earlier ones the
+        court no longer knows about (it restarted). A superseded session
+        that never reported its end gets the wall-clock length of its
+        interval (minus outages) if that's longer than its last report.
+        """
+        if self.started_at is None or t < self.started_at:
+            return None
+        if self.ended_at is not None:
+            t = min(t, self.ended_at)
+        snap = self._clean_sessions(snapshot)
+        if not any(not s["ended"] for s in snap.values()):
+            return None                    # OBS isn't streaming right now
+        # The snapshot's durations ARE the moment — never clipped by t
+        # (t may be the server's clock, the sessions' starts the court's).
+        sessions = {**self.sessions, **snap}
+        ordered = sorted((s["start"], sid, s) for sid, s in sessions.items() if sid in snap or s["start"] < t)
+        total = 0.0
+        for i, (start, sid, s) in enumerate(ordered):
+            d = s["duration"]
+            if sid not in snap:
+                if not s["ended"] and i + 1 < len(ordered):
+                    nxt = ordered[i + 1][0]
+                    d = max(d, (nxt - start) - (self.lost_before(nxt) - self.lost_before(start)))
+                d = min(d, t - start)
+            before_live = min(d, max(0.0, self.started_at - start))
+            total += d - before_live
+        return max(0.0, total)
 
 
 class StreamPositionService:
@@ -448,13 +530,16 @@ class StreamPositionService:
             data = doc.to_dict() if doc.exists else {}
             clock.gaps = [[g.get("from"), g.get("to")] for g in (data or {}).get("gaps", []) if g.get("from") and g.get("to")]
             clock.down_since = (data or {}).get("downSince")
+            clock.merge_sessions((data or {}).get("sessions") or [])
             clock.loaded = True
         if clock.started_at is not None and clock.stream_id is not None:
             return
         timing = self._youtube(db).get_broadcast_timing(clock.broadcast_id)
         if not timing:
             raise HTTPException(status_code=404, detail=f"YouTube broadcast {clock.broadcast_id} not found.")
-        clock.started_at = _parse_iso(timing.get("actualStartTime"))
+        started = _parse_iso(timing.get("actualStartTime"))
+        # When the first frame of the recording was filmed (see SYNC_LATENCY_SECONDS).
+        clock.started_at = started - SYNC_LATENCY_SECONDS if started is not None else None
         clock.ended_at = _parse_iso(timing.get("actualEndTime"))
         clock.stream_id = timing.get("boundStreamId")
 
@@ -465,6 +550,7 @@ class StreamPositionService:
             "gaps": [{"from": a, "to": b} for a, b in clock.gaps],
             "downSince": clock.down_since,
             "lostSeconds": round(clock.lost_before(time.time()), 1),
+            "sessions": [{"id": sid, **s} for sid, s in list(clock.sessions.items())],
             "updatedAt": datetime.now(timezone.utc).isoformat(),
         })
 
@@ -513,9 +599,8 @@ class StreamPositionService:
         if self._monitor is None or self._monitor.done():
             self._monitor = asyncio.create_task(self._monitor_loop(db))
 
-    # ── the request ─────────────────────────────────────────────────────
-    async def position(self, db, tournament_id: str, court: str, at: Optional[float]) -> dict:
-        now = time.time()
+    # ── the requests ────────────────────────────────────────────────────
+    async def _clock(self, db, tournament_id: str, court: str, now: float) -> _BroadcastClock:
         async with self._lock:
             broadcast_id = await asyncio.to_thread(self._broadcast_for, db, tournament_id, court)
             if not broadcast_id:
@@ -525,10 +610,14 @@ class StreamPositionService:
             await asyncio.to_thread(self._refresh_broadcast, db, clock)
             if clock.started_at is not None and clock.ended_at is None:
                 self._ensure_monitor(db)
-        t = at if at is not None else now
-        pos = clock.position_at(t)
+        return clock
+
+    def _result(self, clock: _BroadcastClock, now: float, t: float, snapshot, lead: Optional[float]) -> dict:
+        wall = clock.position_at(t)
+        encoder = clock.encoder_position_at(t, snapshot) if snapshot else None
+        pos = encoder if encoder is not None else wall
         result = {
-            "videoId": broadcast_id,
+            "videoId": clock.broadcast_id,
             "live": clock.started_at is not None and clock.ended_at is None,
             "streamStatus": clock.stream_status,
             "down": clock.down_since is not None and clock.down_since <= t,
@@ -536,23 +625,75 @@ class StreamPositionService:
             "actualStartTime": _iso(clock.started_at),
             "serverTime": _iso(now),
             "at": _iso(t),
+            "method": "encoder" if encoder is not None else "wall",
         }
+        if encoder is not None and wall is not None:
+            result["drift"] = round(encoder - wall, 1)
+            if abs(result["drift"]) > SYNC_DRIFT_WARN:
+                print(f"[stream-position] {clock.broadcast_id}: encoder {encoder:.1f}s vs wall {wall:.1f}s "
+                      f"(drift {result['drift']}s)")
         if pos is not None:
-            seconds = max(0, int(pos - SYNC_LEAD_SECONDS))
+            seconds = max(0, int(pos - (SYNC_LEAD_SECONDS if lead is None else lead)))
             result["t"] = seconds
-            result["url"] = f"https://www.youtube.com/watch?v={broadcast_id}&t={seconds}s"
+            result["url"] = f"https://www.youtube.com/watch?v={clock.broadcast_id}&t={seconds}s"
         return result
+
+    async def position(self, db, tournament_id: str, court: str, at: Optional[float],
+                       sessions=None, lead: Optional[float] = None) -> dict:
+        now = time.time()
+        clock = await self._clock(db, tournament_id, court, now)
+        if sessions and clock.merge_sessions(sessions):
+            await asyncio.to_thread(self._persist, db, clock)
+        return self._result(clock, now, at if at is not None else now, sessions, lead)
+
+    async def sync(self, db, tournament_id: str, court: str, at: Optional[float], sessions) -> dict:
+        """Stream Clock ping: store the court's OBS sessions (always
+        persisted — one write per court every few minutes) and answer with
+        where the video is now, as a check."""
+        now = time.time()
+        clock = await self._clock(db, tournament_id, court, now)
+        clock.merge_sessions(sessions)
+        await asyncio.to_thread(self._persist, db, clock)
+        return self._result(clock, now, at if at is not None else now, sessions, None)
 
 
 stream_positions = StreamPositionService()
+
+
+class StreamSession(BaseModel):
+    """One OBS streaming session as the court's Stream Clock saw it."""
+    id: str
+    start: float          # epoch seconds (court clock)
+    duration: float       # seconds of video OBS output in it
+    ended: bool = False
 
 
 class StreamPositionRequest(BaseModel):
     tournamentId: str
     courtId: str
     # Optional ISO time to compute the position for (a device that couldn't
-    # reach the server re-asks later with the time the poomsae started).
+    # reach the server re-asks later with the time the performance started).
     at: Optional[str] = None
+    # OBS sessions as they were at that moment (Stream Clock) — enables the
+    # encoder clock. Absent = wall clock only.
+    sessions: Optional[List[StreamSession]] = None
+    # Seconds earlier than the moment the link starts (default
+    # YOUTUBE_SYNC_LEAD_SECONDS).
+    leadSeconds: Optional[float] = None
+
+
+class StreamSyncRequest(BaseModel):
+    tournamentId: str
+    courtId: str
+    at: Optional[str] = None
+    event: Optional[str] = None     # heartbeat / start / stop / reconnected / shutdown / manual
+    sessions: List[StreamSession] = []
+
+
+def _check_internal_secret(value: Optional[str]) -> None:
+    secret = os.getenv("INTERNAL_SECRET")
+    if not secret or value != secret:
+        raise HTTPException(status_code=401, detail="Invalid internal secret.")
 
 
 @router.post("/api/youtube/stream-position", tags=["YouTube"])
@@ -561,8 +702,18 @@ async def youtube_stream_position(
     x_internal_secret: Optional[str] = Header(None),
     db=Depends(_db),
 ):
-    secret = os.getenv("INTERNAL_SECRET")
-    if not secret or x_internal_secret != secret:
-        raise HTTPException(status_code=401, detail="Invalid internal secret.")
+    _check_internal_secret(x_internal_secret)
     at = _parse_iso(payload.at) if payload.at else None
-    return await stream_positions.position(db, payload.tournamentId, payload.courtId, at)
+    return await stream_positions.position(
+        db, payload.tournamentId, payload.courtId, at, payload.sessions, payload.leadSeconds)
+
+
+@router.post("/api/youtube/stream-sync", tags=["YouTube"])
+async def youtube_stream_sync(
+    payload: StreamSyncRequest,
+    x_internal_secret: Optional[str] = Header(None),
+    db=Depends(_db),
+):
+    _check_internal_secret(x_internal_secret)
+    at = _parse_iso(payload.at) if payload.at else None
+    return await stream_positions.sync(db, payload.tournamentId, payload.courtId, at, payload.sessions)

@@ -1,0 +1,174 @@
+{% extends "legal/_layout.html" %}
+{% block title %}Privacy Policy — TrueVAR{% endblock %}
+{% block doc_title %}Privacy Policy{% endblock %}
+{% block doc %}
+<p>
+    This policy explains what personal data TrueVAR collects, why, and what rights you have. It covers the
+    TrueVAR website and its dashboard, the TrueVAR API, the <strong>TrueVAR PE</strong> mobile app
+    (judge scoring and operator app) and our tournament livestreams.
+</p>
+
+<h2 id="controller">1. Who is responsible for your data</h2>
+<p>
+    The data controller is <strong>{{ legal.operator_name }}</strong>, {{ legal.operator_address }}{% if legal.operator_id %}, ID (IČO): {{ legal.operator_id }}{% endif %}.
+    Contact for anything privacy-related: <a href="mailto:{{ contact.email }}">{{ contact.email }}</a>.
+</p>
+<p>
+    Clubs that register athletes on TrueVAR decide which of their members they enter. A club is responsible
+    for having the right to share its athletes' data with us (see <a href="#athletes">section 3</a>).
+</p>
+
+<h2 id="data">2. What we collect and why</h2>
+
+<h3>TrueID account (everyone who signs in)</h3>
+<ul>
+    <li><strong>From Google Sign-In:</strong> email address, profile photo URL and a unique account ID.</li>
+    <li><strong>You enter:</strong> first name, last name and date of birth.</li>
+    <li><strong>Roles:</strong> the clubs you belong to and your role there (e.g. admin, coach), and invite
+        tokens you used.</li>
+</ul>
+<p><em>Purpose:</em> to sign you in and give you access to your club. <em>Legal basis:</em> contract (Art. 6(1)(b) GDPR).</p>
+
+<h3>Clubs</h3>
+<p>Club name, sport and the accounts that administer it. <em>Basis:</em> contract.</p>
+
+<h3>Tournament requests</h3>
+<p>
+    When you request a tournament, we store the tournament details plus your name and email (if you are not
+    signed in) so we can get back to you. <em>Basis:</em> steps before a contract (Art. 6(1)(b)).
+</p>
+
+<h3>TrueVAR operators</h3>
+<p>
+    For staff and freelancers who run tournaments: Google profile (name, email, photo), operator role,
+    availability for tournaments, assignments, and push-notification tokens for the TrueVAR PE app.
+    <em>Basis:</em> contract / cooperation agreement.
+</p>
+
+<h3>TrueVAR PE app (judges and operators)</h3>
+<ul>
+    <li><strong>Judges</strong> do not sign in. The app creates a random device ID, stored on the phone, to
+        give the judge a number on a court. We store that ID, the judge number, the time of connection and the
+        scores given during matches.</li>
+    <li><strong>Camera</strong> is used only to scan the court's QR code. No images or video are saved or sent.</li>
+    <li><strong>Notifications:</strong> signed-in operators receive push notifications about tournament
+        assignments through Firebase Cloud Messaging.</li>
+</ul>
+<p><em>Basis:</em> contract with the tournament organiser and our legitimate interest in fair, reliable scoring (Art. 6(1)(f)).</p>
+
+<h3 id="athletes">Athletes, coaches and referees (entered by clubs)</h3>
+<ul>
+    <li>first and last name, gender, date of birth, country</li>
+    <li>club, belt/rank, national federation ID (if provided)</li>
+    <li>roles such as coach or referee, with licence ID and level</li>
+    <li>para-athlete status and para classification (if provided)</li>
+    <li>tournament registrations and categories (age, belt, gender and weight class), draws, brackets, match
+        results, scores, and officiating assignments and statistics</li>
+</ul>
+<p>
+    <em>Purpose:</em> to run tournaments: registrations, draws, scheduling, scoring, results and archives.
+    <em>Basis:</em> the legitimate interest of the athlete's club, the organiser and TrueVAR in organising sports
+    competitions (Art. 6(1)(f)).
+</p>
+<p class="legal-note">
+    <strong>Para classification is health-related data.</strong> We only process it with the explicit consent of
+    the athlete or, for children under 16, a parent or guardian (Art. 9(2)(a) GDPR). The club entering it confirms
+    that it has obtained this consent. For children under 16, the club also confirms that a parent or guardian
+    agreed to the registration.
+</p>
+
+<h3>Livestreams and video review</h3>
+<p>
+    Matches at TrueVAR tournaments are filmed for video review (VAR) and, for most tournaments, livestreamed and
+    archived publicly on our <a href="{{ contact.youtube_channel }}" target="_blank" rel="noopener">YouTube channel</a>.
+    Athlete names, clubs and scores may appear in the stream overlay. <em>Basis:</em> legitimate interest in
+    covering and documenting sports events (Art. 6(1)(f)). You can object at any time (see <a href="#rights">section 7</a>).
+</p>
+
+<h3>Website analytics</h3>
+<p>
+    Only if you accept analytics cookies, we use Google Analytics to count visits and see which pages are used.
+    <em>Basis:</em> consent (Art. 6(1)(a)), which you can withdraw in <a href="/cookies">cookie settings</a>.
+</p>
+
+<h3>Messages you send us</h3>
+<p>Emails, WhatsApp or phone messages are used only to answer you. <em>Basis:</em> legitimate interest.</p>
+
+<h2 id="public">3. What is public</h2>
+<p>
+    On public tournament pages, results archives and livestreams, anyone can see an athlete's <strong>name, club,
+    country, category, draw position, scores and results</strong>, and an official's name and role.
+    <strong>Dates of birth, emails, federation IDs, licence numbers and para details are never shown publicly.</strong>
+    Only the athlete's own club admins and authorised TrueVAR operators can see them.
+</p>
+
+<h2 id="processors">4. Who we share data with</h2>
+<div class="legal-table-wrap">
+<table>
+    <thead><tr><th>Recipient</th><th>What for</th></tr></thead>
+    <tbody>
+        <tr><td>Google (Firebase Authentication, Cloud Firestore, Realtime Database, Cloud Messaging)</td><td>sign-in, data storage, live scoring, push notifications</td></tr>
+        <tr><td>Google / YouTube</td><td>livestreams and the video archive</td></tr>
+        <tr><td>Google Analytics</td><td>visit statistics, only with your consent</td></tr>
+        <tr><td>Google Fonts</td><td>web fonts (your browser contacts Google's servers)</td></tr>
+        <tr><td>Our hosting provider</td><td>running the website and API</td></tr>
+        <tr><td>Tournament organisers and national federations</td><td>registrations, results and weigh-in lists for their event</td></tr>
+    </tbody>
+</table>
+</div>
+<p>
+    Google may process data outside the EU. These transfers are covered by the EU–US Data Privacy Framework and/or
+    Standard Contractual Clauses. We never sell personal data.
+</p>
+
+<h2 id="retention">5. How long we keep it</h2>
+<ul>
+    <li><strong>Account and club data:</strong> until you delete your account or the club.</li>
+    <li><strong>Athlete records:</strong> while the club keeps them. A club can ask us to remove an athlete it no longer represents.</li>
+    <li><strong>Tournament results, brackets and stream recordings:</strong> kept as a historical sports record, because results
+        archives are part of what tournaments are for. On a justified request we can anonymise an athlete's name in the archive.</li>
+    <li><strong>Tournament requests:</strong> until they are handled, then archived for up to 2 years.</li>
+    <li><strong>Push tokens and judge device IDs:</strong> until you sign out, or until the tournament ends.</li>
+    <li><strong>Analytics:</strong> 14 months (Google Analytics setting).</li>
+</ul>
+
+<h2 id="security">6. Security</h2>
+<p>
+    Sign-in goes through Google. Sessions use an HTTP-only cookie. Access to athlete data is limited to the
+    athlete's own club and to TrueVAR operators with a role-based permission.
+</p>
+
+<h2 id="rights">7. Your rights</h2>
+<p>Under the GDPR you have the right to:</p>
+<ul>
+    <li>access your data and get a copy (portability)</li>
+    <li>correct inaccurate data</li>
+    <li>have your data deleted</li>
+    <li>restrict or <strong>object to</strong> processing based on legitimate interest, including livestreaming</li>
+    <li>withdraw consent at any time, without affecting earlier processing</li>
+    <li>lodge a complaint with the supervisory authority:
+        <a href="{{ legal.dpa_url }}" target="_blank" rel="noopener">{{ legal.dpa_name }}</a></li>
+</ul>
+
+<h2 id="data-requests">8. Making a data request</h2>
+<p>
+    <strong>Signed in?</strong> Go to <a href="/account-deletion">Delete account &amp; data requests</a> and send the request
+    from there, so we already know it's you.<br>
+    <strong>Not signed in, or asking about an athlete?</strong> Email <a href="mailto:{{ contact.email }}?subject=GDPR%20request">{{ contact.email }}</a>
+    with your name, what you want (copy, correction, deletion, objection) and, for an athlete, their club.
+    A parent or guardian can make requests for a child.
+</p>
+<p>We reply within one month. We may ask you to confirm your identity first.</p>
+
+<h2 id="children">9. Children</h2>
+<p>
+    TrueID accounts are for people aged 16 and over. Children appear on TrueVAR only as athletes entered by
+    their club, under the conditions in <a href="#athletes">section 2</a>.
+</p>
+
+<h2 id="changes">10. Changes</h2>
+<p>
+    If we change this policy, we update the date at the top. If a change is significant, we tell signed-in users
+    on the website.
+</p>
+{% endblock %}

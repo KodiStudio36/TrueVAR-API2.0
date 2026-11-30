@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% import "_legal.html" as legal %}
+{% import "_contact.html" as contact %}
+{% block content %}
+<article class="panel legal-doc">
+    <p class="legal-kicker">Legal</p>
+    <h1>{% block doc_title %}{% endblock %}</h1>
+    <p class="text-muted legal-meta">Effective {{ legal.effective_date }}</p>
+
+    <nav class="legal-tabs" aria-label="Legal documents">
+        <a href="/privacy" {% if active == "privacy" %}aria-current="page"{% endif %}>Privacy</a>
+        <a href="/terms" {% if active == "terms" %}aria-current="page"{% endif %}>Terms</a>
+        <a href="/cookies" {% if active == "cookies" %}aria-current="page"{% endif %}>Cookies</a>
+        <a href="/account-deletion" {% if active == "deletion" %}aria-current="page"{% endif %}>Delete account</a>
+    </nav>
+
+    {% block doc %}{% endblock %}
+</article>
+
+<style>
+    .legal-doc { max-width: 760px; margin: clamp(1rem, 4vw, 2rem) auto; padding: clamp(1.25rem, 5vw, 2.5rem); line-height: 1.65; }
+    .legal-kicker { text-transform: uppercase; letter-spacing: .08em; font-size: .8rem; font-weight: 600; color: var(--text-muted); }
+    .legal-doc h1 { font-size: clamp(1.6rem, 5vw, 2.1rem); margin: .25rem 0; }
+    .legal-meta { font-size: .9rem; }
+    .legal-tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.5rem 0 2rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border); }
+    .legal-tabs a { padding: .35rem .8rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text); text-decoration: none; font-size: .9rem; }
+    .legal-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+    .legal-doc h2 { font-size: 1.25rem; margin: 2rem 0 .6rem; scroll-margin-top: 90px; }
+    .legal-doc h3 { font-size: 1.05rem; margin: 1.25rem 0 .4rem; }
+    .legal-doc p, .legal-doc li { color: var(--text); }
+    .legal-doc ul { padding-left: 1.25rem; margin: .5rem 0 1rem; }
+    .legal-doc li { margin: .3rem 0; }
+    .legal-doc a { color: var(--navy); }
+    .legal-table-wrap { overflow-x: auto; margin: .75rem 0 1.25rem; }
+    .legal-doc table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+    .legal-doc th, .legal-doc td { text-align: left; vertical-align: top; padding: .55rem .6rem; border-bottom: 1px solid var(--border); }
+    .legal-doc th { font-weight: 600; background: var(--page-bg); }
+    .legal-note { background: var(--blue-bg); color: var(--blue-text); border-radius: var(--radius); padding: .9rem 1rem; margin: 1rem 0; }
+</style>
+{% endblock %}

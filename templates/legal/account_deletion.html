@@ -1,0 +1,109 @@
+{% extends "legal/_layout.html" %}
+{% block title %}Delete Account &amp; Data Requests — TrueVAR{% endblock %}
+{% block doc_title %}Delete your account &amp; data requests{% endblock %}
+{% block doc %}
+<p>
+    This page explains how to delete your <strong>TrueID</strong> account, which you use on the TrueVAR website and
+    in the <strong>TrueVAR PE</strong> app. It also shows how to ask for a copy of your data or for a correction.
+</p>
+
+<h2>What gets deleted</h2>
+<ul>
+    <li>your TrueID profile: name, email, date of birth and photo link</li>
+    <li>your club roles and permissions</li>
+    <li>your operator profile, availability and push-notification tokens, if you are an operator</li>
+    <li>your Google sign-in link to TrueVAR</li>
+</ul>
+<h2>What we keep</h2>
+<ul>
+    <li><strong>Clubs you administer</strong> are not deleted automatically, because other members and their athletes depend on them.
+        Hand the club over to another admin first, or tell us in the request if the club should be deleted too.</li>
+    <li><strong>Published tournament results</strong> stay in the archive as a sports record. If you want your name
+        anonymised in them, say so in the request.</li>
+    <li>Records we must keep by law (e.g. invoices), for as long as the law requires.</li>
+</ul>
+<p>We process requests within <strong>30 days</strong> and confirm by email.</p>
+
+<h2 id="request">Send a request</h2>
+{% if user %}
+<form id="dataRequestForm" style="display:flex; flex-direction:column; gap:1rem; max-width:520px;">
+    <p class="text-muted" style="margin:0;">Signed in as <strong>{{ user.email }}</strong></p>
+    <div>
+        <label class="field-label" for="reqType">What do you want?</label>
+        <select id="reqType" required>
+            <option value="delete">Delete my account and data</option>
+            <option value="export">Send me a copy of my data</option>
+            <option value="correct">Correct my data</option>
+            <option value="object">Object to processing (e.g. livestreams)</option>
+        </select>
+    </div>
+    <div>
+        <label class="field-label" for="reqMessage">Details (optional)</label>
+        <textarea id="reqMessage" rows="4" maxlength="2000"
+            placeholder="E.g. also delete my club, anonymise my results, what to correct…"></textarea>
+    </div>
+    <label id="confirmRow" style="display:flex; gap:.5rem; align-items:flex-start; font-size:.95rem;">
+        <input type="checkbox" id="reqConfirm" style="margin-top:.3rem;">
+        <span>I understand that deleting my account can't be undone.</span>
+    </label>
+    <button type="submit" class="btn btn-primary">Send request</button>
+    <p id="reqResult" class="hidden legal-note"></p>
+</form>
+<script>
+    (function () {
+        const form = document.getElementById("dataRequestForm");
+        const type = document.getElementById("reqType");
+        const confirmRow = document.getElementById("confirmRow");
+        const out = document.getElementById("reqResult");
+        const sync = () => { confirmRow.style.display = type.value === "delete" ? "flex" : "none"; };
+        type.addEventListener("change", sync); sync();
+
+        form.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            if (type.value === "delete" && !document.getElementById("reqConfirm").checked) {
+                out.textContent = "Please tick the box to confirm.";
+                out.classList.remove("hidden");
+                return;
+            }
+            const btn = form.querySelector("button[type=submit]");
+            btn.disabled = true;
+            try {
+                const res = await fetch("/api/account/data-requests", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ type: type.value, message: document.getElementById("reqMessage").value }),
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || "Request failed.");
+                out.textContent = data.message;
+                form.querySelectorAll("select, textarea, input").forEach(el => el.disabled = true);
+            } catch (err) {
+                out.textContent = err.message;
+                btn.disabled = false;
+            }
+            out.classList.remove("hidden");
+        });
+    })();
+</script>
+{% else %}
+<ol>
+    <li><a href="/login">Log in</a> with the Google account you use for TrueVAR, then come back to this page and send the
+        request from the form. Or:</li>
+    <li>Email <a href="mailto:{{ contact.email }}?subject=Account%20deletion%20request">{{ contact.email }}</a> from that
+        Google account's address, with the subject "Account deletion request".</li>
+</ol>
+{% endif %}
+
+<h2>Athletes without an account</h2>
+<p>
+    Athletes are entered by their club and do not have their own account. To remove or correct an athlete's data,
+    ask the club, or email <a href="mailto:{{ contact.email }}?subject=Athlete%20data%20request">{{ contact.email }}</a>
+    with the athlete's name and club. A parent or guardian can ask on behalf of a child.
+</p>
+
+<h2>Judges using TrueVAR PE without signing in</h2>
+<p>
+    Judges who don't sign in have only a random device ID, which is not linked to their name. Uninstalling the app or
+    clearing its data deletes this ID from the phone.
+</p>
+{% endblock %}

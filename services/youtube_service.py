@@ -140,6 +140,8 @@ class YouTubeService:
                 "enableAutoStop": False,
                 "recordFromStart": True,
                 "enableDvr": True,
+                # Played inside the EasyTKD app (embedded iframe player).
+                "enableEmbed": True,
             },
         }
         return (

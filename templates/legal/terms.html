@@ -1,0 +1,91 @@
+{% extends "legal/_layout.html" %}
+{% block title %}Terms of Use — TrueVAR{% endblock %}
+{% block doc_title %}Terms of Use{% endblock %}
+{% block doc %}
+<p>
+    These terms apply to the TrueVAR website, dashboard and API, and to the <strong>TrueVAR PE</strong> app
+    (together, "TrueVAR"). TrueVAR is run by <strong>{{ legal.operator_name }}</strong>, {{ legal.operator_address }}{% if legal.operator_id %}, ID (IČO): {{ legal.operator_id }}{% endif %}.
+    By signing in or using TrueVAR, you agree to these terms.
+</p>
+
+<h2>1. What TrueVAR does</h2>
+<p>
+    TrueVAR is a platform for sports tournaments. It covers club and athlete registration, draws and brackets,
+    live scoring, video review, schedules, results, and livestreams.
+</p>
+
+<h2>2. Accounts</h2>
+<ul>
+    <li>You sign in with a Google account (TrueID). You must be at least 16 years old to have an account.</li>
+    <li>Give us correct information and keep your Google account secure. You are responsible for what happens under your account.</li>
+    <li>Invite links give access to a club. Don't share them with anyone who shouldn't have that access.</li>
+</ul>
+
+<h2>3. Clubs and athlete data</h2>
+<p>When you manage a club, you confirm that:</p>
+<ul>
+    <li>you are authorised to act for the club</li>
+    <li>athletes, coaches and referees you enter are members of your club or have agreed to be represented by it,
+        and they know their data is processed as described in the <a href="/privacy">Privacy Policy</a></li>
+    <li>for athletes under 16, a parent or guardian has agreed to the registration</li>
+    <li>para classification is entered only with the explicit consent of the athlete or their guardian</li>
+    <li>the data is accurate. Wrong age, belt or weight data can put an athlete in the wrong category.</li>
+</ul>
+<p>Each registered athlete's name, club, category and results are published as described in the Privacy Policy.</p>
+
+<h2>4. Tournaments, scoring and results</h2>
+<ul>
+    <li>The tournament organiser and its referees are responsible for the rules of each competition and for the final results.
+        TrueVAR provides the tools.</li>
+    <li>Scores and results shown live are provisional until the organiser confirms them.</li>
+    <li>Matches may be filmed, used for video review and livestreamed or archived on YouTube.</li>
+</ul>
+
+<h2>5. TrueVAR PE app</h2>
+<ul>
+    <li>Judges must use the app only on the court they were assigned to, and enter their own honest scores.</li>
+    <li>Operators must keep their accounts personal and use operator access only for the tournaments they work on.</li>
+</ul>
+
+<h2>6. Acceptable use</h2>
+<p>You must not:</p>
+<ul>
+    <li>enter false data, or data about people you have no right to register</li>
+    <li>try to manipulate scores, draws or results</li>
+    <li>access data or parts of the system you are not authorised for, or try to get around permissions</li>
+    <li>overload, scrape or attack the service, or interfere with livestreams</li>
+    <li>re-upload or commercially use our streams or video without permission</li>
+</ul>
+<p>We may suspend accounts or remove content that breaks these terms.</p>
+
+<h2>7. Intellectual property</h2>
+<p>
+    The TrueVAR software, design, logos and stream recordings belong to {{ legal.operator_name }}. You may share links
+    to public pages and streams. Data you enter remains yours (and your club's). You give us the right to use it to
+    provide the service and to publish results as described in the Privacy Policy.
+</p>
+
+<h2>8. Availability and liability</h2>
+<p>
+    We work hard to keep TrueVAR running during events, but we provide it "as is" and cannot guarantee that it is
+    always available or error-free. To the extent the law allows, we are not liable for indirect damages or for
+    decisions made by organisers or referees. Nothing in these terms limits liability that cannot be limited by law,
+    including consumer rights under Slovak and EU law.
+</p>
+
+<h2>9. Ending your use</h2>
+<p>
+    You can stop using TrueVAR and <a href="/account-deletion">delete your account</a> at any time. Tournament results
+    remain in the public archive as described in the Privacy Policy.
+</p>
+
+<h2>10. Changes and law</h2>
+<p>
+    We may update these terms and will change the date at the top. If a change is significant, we tell signed-in users.
+    These terms are governed by the law of the Slovak Republic. Disputes go to the courts of Slovakia, unless consumer
+    law gives you the right to use your local courts.
+</p>
+
+<h2>Contact</h2>
+<p><a href="mailto:{{ contact.email }}">{{ contact.email }}</a> · {{ contact.phone }}</p>
+{% endblock %}

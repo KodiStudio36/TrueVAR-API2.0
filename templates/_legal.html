@@ -1,0 +1,14 @@
+{#
+Who runs TrueVAR, for the legal pages (/privacy, /terms, /cookies,
+/account-deletion). Edit them here only.
+Imported with: {% import "_legal.html" as legal %}
+
+TODO before going live: fill in the real operator (the person or company
+that runs TrueVAR) — GDPR requires the controller's identity and address.
+#}
+{% set operator_name = "TrueVAR" %}  {# TODO: legal name, e.g. "Ján Novák" or "TrueVAR s.r.o." #}
+{% set operator_address = "Slovakia" %}  {# TODO: full registered address #}
+{% set operator_id = "" %}  {# TODO: IČO, if a company / sole trader — leave "" to hide #}
+{% set effective_date = "30 November 2026" %}
+{% set dpa_name = "Úrad na ochranu osobných údajov Slovenskej republiky" %}
+{% set dpa_url = "https://dataprotection.gov.sk" %}

@@ -10,14 +10,49 @@
         href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap"
         rel="stylesheet">
 
-    <script async src="https://www.googletagmanager.com/gtag/js?id={{ GA_MEASUREMENT_ID|default('G-P35R9MG1RR') }}">
-    </script>
+    {# Google Analytics loads ONLY after the visitor accepts analytics
+       cookies (EU ePrivacy/GDPR). Choice lives in localStorage "tv_consent";
+       banner is at the end of <body>, settings page is /cookies. #}
     <script>
-        window.dataLayer = window.dataLayer || [];
-        function gtag() { dataLayer.push(arguments); }
-        gtag('js', new Date());
-
-        gtag('config', '{{ GA_MEASUREMENT_ID|default("G-P35R9MG1RR") }}');
+        window.tvConsent = (function () {
+            const KEY = "tv_consent";
+            const GA_ID = '{{ GA_MEASUREMENT_ID|default("G-P35R9MG1RR") }}';
+            let loaded = false;
+            function loadGA() {
+                if (loaded) return;
+                loaded = true;
+                window.dataLayer = window.dataLayer || [];
+                window.gtag = function () { dataLayer.push(arguments); };
+                gtag('js', new Date());
+                gtag('config', GA_ID);
+                const s = document.createElement("script");
+                s.async = true;
+                s.src = "https://www.googletagmanager.com/gtag/js?id=" + GA_ID;
+                document.head.appendChild(s);
+            }
+            function clearGA() {
+                const host = location.hostname.split(".");
+                document.cookie.split(";").map(c => c.trim().split("=")[0])
+                    .filter(n => n === "_ga" || n.startsWith("_ga_") || n === "_gid")
+                    .forEach(n => {
+                        for (let i = 0; i < host.length; i++) {
+                            const d = host.slice(i).join(".");
+                            document.cookie = n + "=; Max-Age=0; path=/; domain=" + d;
+                        }
+                        document.cookie = n + "=; Max-Age=0; path=/";
+                    });
+            }
+            function get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+            function set(v) {
+                try { localStorage.setItem(KEY, v); } catch (e) { }
+                if (v === "granted") loadGA();
+                else { clearGA(); if (loaded) location.reload(); }
+                const b = document.getElementById("cookieBanner");
+                if (b) b.hidden = true;
+            }
+            if (get() === "granted") loadGA();
+            return { get, set };
+        })();
     </script>
 
     <style>
@@ -900,6 +935,7 @@
                         <li><a href="/terms">Terms of use</a></li>
                         <li><a href="/cookies">Cookie policy</a></li>
                         <li><a href="/privacy#data-requests">Data &amp; GDPR requests</a></li>
+                        <li><a href="/account-deletion">Delete account</a></li>
                     </ul>
                 </nav>
             </div>
@@ -1086,6 +1122,29 @@
         })();
     </script>
 
+    {# Cookie consent — shown until the visitor chooses (see tvConsent in <head>). #}
+    <div id="cookieBanner" class="cookie-banner" role="dialog" aria-live="polite" aria-label="Cookie consent" hidden>
+        <p>
+            We use necessary cookies to keep you signed in. With your consent, we also use Google Analytics to see
+            how the site is used. <a href="/cookies">Cookie policy</a>
+        </p>
+        <div class="cookie-banner-actions">
+            <button type="button" class="btn btn-secondary" onclick="tvConsent.set('denied')">Necessary only</button>
+            <button type="button" class="btn btn-primary" onclick="tvConsent.set('granted')">Accept analytics</button>
+        </div>
+    </div>
+    <style>
+        .cookie-banner { position: fixed; left: 1rem; right: 1rem; bottom: 1rem; z-index: 1000; max-width: 640px; margin: 0 auto;
+            background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius);
+            box-shadow: 0 8px 30px rgba(0,0,0,.12); padding: 1rem 1.1rem; display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: center; }
+        .cookie-banner[hidden] { display: none; }
+        .cookie-banner p { flex: 1 1 280px; margin: 0; font-size: .92rem; line-height: 1.5; }
+        .cookie-banner a { color: var(--navy); }
+        .cookie-banner-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+    </style>
+    <script>
+        if (!tvConsent.get()) document.getElementById("cookieBanner").hidden = false;
+    </script>
 </body>
 
 </html>
