@@ -5,7 +5,155 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}TrueCNTRL — Tournament Dashboard{% endblock %}</title>
-    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/style.css?v={{ static_v }}">
+
+    {# ── Toasts: every dashboard info / error message ────────────────────
+    Floating at the top of the screen (position: fixed), so a message never
+    pushes the page content down. Each toast has an × to close it and also
+    goes away on its own (paused while the mouse is over it).
+
+    dashToast(text, { error, duration, id })
+      error    — red styling, stays longer (7s instead of 4s)
+      duration — ms before it hides itself; 0 = stays until closed
+      id       — a toast with the same id is updated in place instead of
+                 stacking a new one (progress messages, a page's "flash")
+    Defined in <head> so page scripts can call it at any time. #}
+    <style>
+        .dash-toasts {
+            position: fixed;
+            top: 1rem;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: .5rem;
+            width: min(560px, calc(100vw - 2rem));
+            pointer-events: none;
+        }
+
+        .dash-toast {
+            pointer-events: auto;
+            display: flex;
+            align-items: flex-start;
+            gap: .75rem;
+            width: 100%;
+            box-sizing: border-box;
+            padding: .7rem .7rem .7rem 1rem;
+            border-radius: 10px;
+            border: 1px solid #bbf7d0;
+            background: #f0fdf4;
+            color: #15803d;
+            font-size: .9rem;
+            font-weight: 600;
+            line-height: 1.4;
+            box-shadow: 0 10px 30px rgba(15, 23, 42, .18);
+            animation: dash-toast-in .18s ease-out;
+            transition: opacity .2s, transform .2s;
+        }
+
+        .dash-toast--error {
+            border-color: #fca5a5;
+            background: #fef2f2;
+            color: #b91c1c;
+        }
+
+        .dash-toast--leaving {
+            opacity: 0;
+            transform: translateY(-6px);
+        }
+
+        .dash-toast-text {
+            flex: 1;
+            min-width: 0;
+            word-break: break-word;
+            white-space: pre-line;
+        }
+
+        .dash-toast-close {
+            flex-shrink: 0;
+            background: none;
+            border: none;
+            color: inherit;
+            opacity: .6;
+            font-size: 1.25rem;
+            line-height: 1;
+            padding: 0 .25rem;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+
+        .dash-toast-close:hover {
+            opacity: 1;
+            background: rgba(0, 0, 0, .06);
+        }
+
+        @keyframes dash-toast-in {
+            from { opacity: 0; transform: translateY(-8px); }
+            to { opacity: 1; transform: none; }
+        }
+    </style>
+    <script>
+        (function () {
+            var byId = {};
+
+            function container() {
+                var c = document.getElementById("dash-toasts");
+                if (!c) {
+                    c = document.createElement("div");
+                    c.id = "dash-toasts";
+                    c.className = "dash-toasts";
+                    c.setAttribute("aria-live", "polite");
+                    document.body.appendChild(c);
+                }
+                return c;
+            }
+
+            function dismiss(t) {
+                if (!t || t._gone) return;
+                t._gone = true;
+                clearTimeout(t._timer);
+                if (t._id && byId[t._id] === t) delete byId[t._id];
+                t.classList.add("dash-toast--leaving");
+                setTimeout(function () { t.remove(); }, 200);
+            }
+
+            function arm(t) {
+                clearTimeout(t._timer);
+                if (t._duration > 0) t._timer = setTimeout(function () { dismiss(t); }, t._duration);
+            }
+
+            window.dashToast = function (text, opts) {
+                opts = opts || {};
+                var error = !!opts.error;
+                // Long messages stay up longer (~60ms per character).
+                var duration = opts.duration != null ? opts.duration
+                    : Math.max(error ? 7000 : 4000, String(text).length * 60);
+
+                var t = opts.id && byId[opts.id];
+                if (!t) {
+                    t = document.createElement("div");
+                    t.innerHTML = '<span class="dash-toast-text"></span>' +
+                        '<button type="button" class="dash-toast-close" aria-label="Close">&times;</button>';
+                    t.querySelector(".dash-toast-close").addEventListener("click", function () { dismiss(t); });
+                    // Don't vanish while someone is reading it.
+                    t.addEventListener("mouseenter", function () { clearTimeout(t._timer); });
+                    t.addEventListener("mouseleave", function () { arm(t); });
+                    container().appendChild(t);
+                    if (opts.id) { t._id = opts.id; byId[opts.id] = t; }
+                }
+                t.className = "dash-toast" + (error ? " dash-toast--error" : "");
+                t.setAttribute("role", error ? "alert" : "status");
+                t.querySelector(".dash-toast-text").textContent = text;
+                t._duration = duration;
+                arm(t);
+                return { close: function () { dismiss(t); } };
+            };
+
+            window.dashToast.close = function (id) { dismiss(byId[id]); };
+        })();
+    </script>
 </head>
 
 <body>
@@ -19,12 +167,15 @@
         </a>
 
         <div class="nav-right">
+            {# Links: inline on desktop; on phones a panel opened by the burger. #}
+            <div class="nav-links" id="nav-links">
             {% if can(request, "operator:manage") %}
             <a href="/dashboard/operators" class="nav-action">Operators</a>
             {% endif %}
             {% if can(request, "inventory:manage") %}
             <a href="/dashboard/inventory" class="nav-action">Inventory</a>
             {% endif %}
+            <a href="/dashboard/downloads" class="nav-action">Downloads</a>
             {# Tournaments menu: opens on hover, on keyboard focus, and on click/tap. #}
             <div class="nav-menu" id="nav-tournaments">
                 <button type="button" class="nav-action nav-menu-btn" aria-haspopup="true" aria-expanded="false"
@@ -44,6 +195,7 @@
                     <a href="/dashboard/tournaments/create" role="menuitem">Create tournament</a>
                     {% endif %}
                 </div>
+            </div>
             </div>
 
             {% if nav_user %}
@@ -66,10 +218,15 @@
                 </svg>
             </a>
             {% endif %}
+
+            <button type="button" class="nav-burger" id="nav-burger" aria-label="Menu" aria-expanded="false"
+                aria-controls="nav-links">
+                <span></span><span></span><span></span>
+            </button>
         </div>
     </nav>
 
-    <main class="container">
+    <main class="container {% block main_class %}{% endblock %}">
         {% block content %}{% endblock %}
     </main>
 
@@ -89,6 +246,27 @@
             document.addEventListener("keydown", function (e) {
                 if (e.key === "Escape" && menu.classList.contains("is-open")) { setOpen(false); btn.focus(); }
             });
+        })();
+
+        // Phones: the burger opens / closes the links panel. Closes on a
+        // link tap, Escape, a tap outside the navbar, or widening the window.
+        (function () {
+            var navbar = document.getElementById("navbar");
+            var burger = document.getElementById("nav-burger");
+            if (!navbar || !burger) return;
+            function setOpen(open) {
+                navbar.classList.toggle("nav-open", open);
+                burger.setAttribute("aria-expanded", open ? "true" : "false");
+            }
+            burger.addEventListener("click", function () { setOpen(!navbar.classList.contains("nav-open")); });
+            document.getElementById("nav-links").addEventListener("click", function (e) {
+                if (e.target.closest("a")) setOpen(false);
+            });
+            document.addEventListener("click", function (e) { if (!navbar.contains(e.target)) setOpen(false); });
+            document.addEventListener("keydown", function (e) {
+                if (e.key === "Escape" && navbar.classList.contains("nav-open")) { setOpen(false); burger.focus(); }
+            });
+            window.addEventListener("resize", function () { if (window.innerWidth > 760) setOpen(false); });
         })();
 
         // Hide the navbar on scroll-down, reveal it on scroll-up
@@ -115,7 +293,8 @@
                 if (currentScrollY <= revealThreshold) {
                     if (isHidden) { navbar.classList.remove("navbar-hidden"); isHidden = false; }
                 } else if (delta > 0) {
-                    if (!isHidden) { navbar.classList.add("navbar-hidden"); isHidden = true; }
+                    // Never slide away while the phone menu is open.
+                    if (!isHidden && !navbar.classList.contains("nav-open")) { navbar.classList.add("navbar-hidden"); isHidden = true; }
                 } else {
                     if (isHidden) { navbar.classList.remove("navbar-hidden"); isHidden = false; }
                 }

@@ -38,7 +38,7 @@
     <li class="case-item" style="border-left-color: transparent;" id="archived-empty">Loading…</li>
 </ul>
 <div style="text-align:center; margin-top:1rem;">
-    <button id="load-more-archived" class="btn btn-secondary" data-offset="0">Load more</button>
+    <button id="load-more-archived" class="btn btn-secondary" data-cursor="">Load more</button>
 </div>
 
 <script>
@@ -50,17 +50,17 @@
             btn.disabled = true;
             btn.textContent = "Loading…";
             try {
-                const res = await fetch(`/dashboard/tournaments/archived?offset=${btn.dataset.offset}`);
+                const res = await fetch(`/dashboard/tournaments/archived?cursor=${encodeURIComponent(btn.dataset.cursor)}`);
                 if (!res.ok) throw new Error(res.status);
                 const html = (await res.text()).trim();
 
                 document.getElementById("archived-empty")?.remove();
-                if (btn.dataset.offset === "0" && !html) {
+                if (!btn.dataset.cursor && !html) {
                     list.innerHTML = '<li class="case-item" style="border-left-color: transparent;">No archived tournaments.</li>';
                 } else {
                     list.insertAdjacentHTML("beforeend", html);
                 }
-                btn.dataset.offset = res.headers.get("X-Next-Offset") || btn.dataset.offset;
+                btn.dataset.cursor = res.headers.get("X-Next-Cursor") || btn.dataset.cursor;
                 btn.style.display = res.headers.get("X-Has-More") === "1" ? "" : "none";
             } catch (e) {
                 const empty = document.getElementById("archived-empty");

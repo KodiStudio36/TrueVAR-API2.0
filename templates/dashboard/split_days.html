@@ -7,16 +7,16 @@ of it with that day's registrations moved in. Opened from the Category
 Manager. API: GET/POST /api/tournaments/{id}/split-days (tournament_router.py).
 #}
 
-<div id="flash" class="flash-banner hidden"></div>
 
 <div class="sd-wrapper">
     <div class="sd-topbar">
-        <a href="/dashboard/tournaments/{{ tournament.id }}" class="btn btn-ghost btn-sm">
+        {# Opened from the Category Manager, so Back returns there. #}
+        <a href="/dashboard/tournaments/{{ tournament.id }}/categories" class="btn btn-ghost btn-sm">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M19 12H5" />
                 <path d="M12 19l-7-7 7-7" />
             </svg>
-            Back to Tournament
+            Back to Categories
         </a>
         <div class="sd-topbar-title">
             <span class="panel-eyebrow">{{ tournament.title }}</span>
@@ -88,10 +88,7 @@ Manager. API: GET/POST /api/tournaments/{id}/split-days (tournament_router.py).
         return String(str ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
     }
     function showFlash(text, isError) {
-        const el = document.getElementById("flash");
-        el.textContent = text;
-        el.className = `flash-banner ${isError ? "flash-banner--error" : ""}`;
-        setTimeout(() => el.classList.add("hidden"), 3500);
+        dashToast(text, { error: isError, id: "page" }); // floating toast, dashboard/base.html
     }
     function openModal(html) {
         document.getElementById("modalPanel").innerHTML = html;
@@ -499,19 +496,6 @@ Manager. API: GET/POST /api/tournaments/{id}/split-days (tournament_router.py).
         padding: .35rem .8rem;
     }
 
-    .flash-banner {
-        padding: .75rem 1rem;
-        border-radius: 8px;
-        background: var(--green-bg);
-        color: var(--green);
-        font-size: .9rem;
-        margin-bottom: 1rem;
-    }
-
-    .flash-banner--error {
-        background: #fef2f2;
-        color: #b91c1c;
-    }
 
     .sd-wrapper {
         display: flex;

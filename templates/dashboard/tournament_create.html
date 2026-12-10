@@ -77,7 +77,6 @@
     <button type="submit" id="submitBtn" class="btn btn-primary" style="margin-top: 1rem;">
         {% if edit %}Save changes{% elif n > 1 %}Create {{ n }} Tournaments{% else %}Create Tournament{% endif %}
     </button>
-    <p id="createStatus" class="ops-message" role="status" hidden></p>
 </form>
 
 {# One tournament's own fields. data-f = field name; ids are added per section. #}
@@ -264,7 +263,10 @@
                         },
                         "TrueVAR": {
                             defaultMode: "Integrated Universal Livestream",
-                            modes: ["Integrated Universal Livestream", "External Universal Livestream"],
+                            // True Kyorugi System: judges score on TrueVAR PE
+                            // tablets (TrueVAR Lite / the core's TrueKyorugiPlugin).
+                            // Offered, never the default.
+                            modes: ["Integrated Universal Livestream", "External Universal Livestream", "True Kyorugi System"],
                         },
                     },
                 },
@@ -345,7 +347,6 @@
     const EDIT = JSON.parse(document.getElementById("editData").textContent);
     const form = document.getElementById("createTournamentForm");
     const blocksEl = document.getElementById("tournamentBlocks");
-    const statusEl = document.getElementById("createStatus");
     const submitBtn = document.getElementById("submitBtn");
     const blocks = [];
 
@@ -370,9 +371,7 @@
     }
 
     function showStatus(text, isError) {
-        statusEl.textContent = text;
-        statusEl.classList.toggle("is-error", !!isError);
-        statusEl.hidden = false;
+        dashToast(text, { error: isError, id: "page" }); // floating toast, dashboard/base.html
     }
 
     // ── Cascade, per section ───────────────────────────────────────────
@@ -699,7 +698,7 @@
 
     form.addEventListener("submit", async (e) => {
         e.preventDefault();
-        statusEl.hidden = true;
+        dashToast.close("page");
         if (EDIT) return saveEdit();
 
         const shared = {

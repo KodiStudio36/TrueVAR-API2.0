@@ -26,17 +26,14 @@ buttons. TRO/TAO: schedule board only. #}
 {% set can_broadcasts = can(request, "broadcasts:manage") %}
 {% set can_inventory = can(request, "inventory:manage") %}
 {% set can_operators = can(request, "operator:manage") %}
-{# Marketing (Results Studio). "marketing:manage" isn't in ROLE_PERMISSIONS
-yet — until it is, whoever manages broadcasts gets it too. #}
-{% set can_marketing = can(request, "marketing:manage") or can_broadcasts %}
+{# Marketing (Social Media Results). "marketing:manage" is given to no role
+in ROLE_PERMISSIONS, so only TOS (wildcard) has it. #}
+{% set can_marketing = can(request, "marketing:manage") %}
 
 {# Tournaments without our own registration (run externally) have no
 categories, brackets or matches here — so no Categories, Match Queue or
 Schedule Board cards either. #}
 {% set has_registration = tournament.isRegistrationOpen %}
-
-{# ── Flash banner (driven by ?msg= query param) ─────────────────────────────── #}
-<div id="flash" class="flash-banner hidden"></div>
 
 <div class="t-wrapper">
 
@@ -263,7 +260,6 @@ Schedule Board cards either. #}
         </div>
         {% endif %}
 
-        <p class="eq-message" id="op-message" role="status" hidden></p>
 
         {# The viewer's own status, at the bottom #}
         {# A TRV (viewer) can't be assigned — no "I'm free" #}
@@ -455,7 +451,6 @@ Schedule Board cards either. #}
             </div>
         </div>
         {% endif %}
-        <p class="eq-message" id="eq-message" role="status" hidden></p>
 
         {% if scheduled_items %}
         <div class="apins">
@@ -1418,26 +1413,6 @@ STYLES
         text-decoration: underline;
     }
 
-    /* ── Flash banner ───────────────────────────────────────────── */
-    .flash-banner {
-        padding: .8rem 1.25rem;
-        border-radius: 10px;
-        font-size: .875rem;
-        font-weight: 600;
-        margin-bottom: .5rem;
-    }
-
-    .flash-banner.ok {
-        background: var(--green-bg);
-        color: var(--green);
-        border: 1px solid #bbf7d0;
-    }
-
-    .flash-banner.err {
-        background: var(--red-bg);
-        color: #dc2626;
-        border: 1px solid var(--red-border);
-    }
 
     .hidden {
         display: none !important;
@@ -1511,10 +1486,7 @@ JAVASCRIPT
         const p = new URLSearchParams(window.location.search);
         const msg = p.get("msg");
         if (!msg) return;
-        const el = document.getElementById("flash");
-        el.textContent = decodeURIComponent(msg.replace(/\+/g, " "));
-        el.className = "flash-banner " + (msg.toLowerCase().includes("error") ? "err" : "ok");
-        setTimeout(() => { el.className = "flash-banner hidden"; }, 6000);
+        dashToast(decodeURIComponent(msg.replace(/\+/g, " ")), { error: msg.toLowerCase().includes("error") });
         // Clean URL
         const url = new URL(window.location);
         url.searchParams.delete("msg");
@@ -1783,8 +1755,8 @@ JAVASCRIPT
         const card = document.getElementById("operators-card");
         if (!card) return;
         const TID = card.dataset.tournament;
-        const msg = document.getElementById("op-message");
-        const show = (text, isError) => { msg.textContent = text; msg.classList.toggle("is-error", !!isError); msg.hidden = !text; };
+        // Floating toast (dashboard/base.html); empty text closes it.
+        const show = (text, isError) => text ? dashToast(text, { error: isError, id: "op" }) : dashToast.close("op");
         const reload = () => { location.hash = "operators-card"; location.reload(); };
         async function api(method, url, body) {
             const res = await fetch(url, {
@@ -1896,15 +1868,14 @@ JAVASCRIPT
         const options = document.getElementById("eq-options");
         const filter = document.getElementById("eq-filter");
         const addBtn = document.getElementById("eq-add");
-        const msg = document.getElementById("eq-message");
         const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
         const scheduled = new Set(Array.from(card.querySelectorAll(".apin[data-item]")).map(p => p.dataset.item));
         let loaded = false;
 
+        // Floating toast (dashboard/base.html); empty text closes it.
         function show(text, isError) {
-            msg.textContent = text;
-            msg.classList.toggle("is-error", !!isError);
-            msg.hidden = !text;
+            if (text) dashToast(text, { error: isError, id: "eq" });
+            else dashToast.close("eq");
         }
         // Messages carried over a reload (e.g. same-day warnings).
         const carried = sessionStorage.getItem("eq-message");

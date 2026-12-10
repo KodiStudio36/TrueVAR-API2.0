@@ -1,8 +1,6 @@
 {% extends "dashboard/base.html" %}
 {% block content %}
 
-<div id="flash" class="flash-banner hidden"></div>
-
 <div class="cm-wrapper">
 
     <div class="cm-topbar">
@@ -19,15 +17,28 @@
         </div>
         <span id="totalBadge" class="badge badge-grey"></span>
 
-        {# ── Backup document generation — real PDFs built entirely
-        client-side with jsPDF (vector-drawn, not the browser's print
-        engine), so the output is byte-identical regardless of which
-        browser/OS/printer generates it. Pulls from
-        /api/tournaments/{id}/weighin-data; nothing is persisted
-        server-side by these. Nothing is saved to disk client-side
-        either — both buttons open the generated PDF in a new tab and
-        immediately trigger that tab's print dialog via jsPDF's
-        autoPrint(). ─────────────────────────────────────────────── #}
+        {# Undo / redo — Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z). History lives in
+        localStorage per tournament, so it survives a reload. #}
+        <div class="cm-history-btns">
+            <button type="button" id="undoBtn" class="btn btn-ghost btn-sm" onclick="undo()" disabled title="Nothing to undo">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M9 14L4 9l5-5" />
+                    <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+                </svg>
+                Undo
+            </button>
+            <button type="button" id="redoBtn" class="btn btn-ghost btn-sm" onclick="redo()" disabled title="Nothing to redo">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M15 14l5-5-5-5" />
+                    <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+                </svg>
+                Redo
+            </button>
+        </div>
+
+        {# Registration / weigh-in sheets — PDFs built client-side with
+        jsPDF from /api/tournaments/{id}/weighin-data and downloaded
+        straight away. #}
         <button type="button" class="btn btn-ghost btn-sm" onclick="openRegistrationSheetChooser(this)">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -64,7 +75,10 @@
 
         {# Split one tournament into several days: pick a day per category;
         Day 1 stays this tournament, the others become copies with their
-        registrations moved in (templates/dashboard/split_days.html). #}
+        registrations moved in (templates/dashboard/split_days.html).
+        TOS only — same "tournament:create" permission the page and its
+        API endpoints require. #}
+        {% if can(request, "tournament:create") %}
         <a href="/dashboard/tournaments/{{ tournament.id }}/split-days" class="btn btn-ghost btn-sm">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="3" y="4" width="18" height="17" rx="2" />
@@ -75,6 +89,7 @@
             </svg>
             Split into Days
         </a>
+        {% endif %}
 
         {# Hidden by default — revealed only via the secret Ctrl+Alt+J
         shortcut (see the keydown listener near the bottom of the
@@ -90,10 +105,6 @@
         </button>
     </div>
 
-    <p class="text-muted cm-hint">
-        Staff tool — no eligibility checks (age, gender, belt or para class). Click a category to see who's in it,
-        then drag any entry onto a different category to move it. Changes save immediately.
-    </p>
 
     <div class="cm-board">
 
@@ -129,7 +140,7 @@
 </div>
 <div id="addAthleteBackdrop" class="cm-add-backdrop hidden" onclick="closeAddAthlete()"></div>
 
-{# Generate Registration Sheet → PDF (printable, per club) or CSV (one row
+{# Generate Registration Sheet → PDF (per club) or CSV (one row
 per athlete per category, association ID first — for federation imports). #}
 <div id="sheetChooser" class="cm-modal-overlay hidden" onclick="if (event.target === this) closeSheetChooser()">
     <div class="cm-modal">
@@ -138,7 +149,7 @@ per athlete per category, association ID first — for federation imports). #}
             <button type="button" class="cm-modal-close" onclick="closeSheetChooser()">&times;</button>
         </div>
         <p class="text-muted" style="font-size:.85rem; margin:0 0 1rem;">
-            <strong>PDF</strong> — printable sheet, one page per club, with a signature column.<br>
+            <strong>PDF</strong> — one page per club, with a signature column.<br>
             <strong>CSV</strong> — every athlete on its own row (association ID, name, date of birth, …), ordered by
             club like the PDF but without club headings. Opens in Excel.
         </p>
@@ -157,8 +168,10 @@ PDF renderers: identical output on every machine, unlike relying on
 each browser's own print-to-PDF engine. #}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<script src="/static/js/truevar-lib.js"></script>
-<script src="/static/js/category-schema.js"></script>
+{# Only for its Unicode PDF font (applyPdfFont / pdfText) — Helvetica can't print č, ľ, ť … #}
+<script src="/static/js/bracket-sheets.js?v={{ static_v }}"></script>
+<script src="/static/js/truevar-lib.js?v={{ static_v }}"></script>
+<script src="/static/js/category-schema.js?v={{ static_v }}"></script>
 
 <script>
     const TOURNAMENT_ID = "{{ tournament.id }}";
@@ -171,7 +184,8 @@ each browser's own print-to-PDF engine. #}
     let categoryCounts = {};    // { categoryCode: count }
     let divisionRosterCache = {}; // ageCode -> { categoryCode: { entryId: {members} } }, lazy-fetched per division
     let activeCategoryCode = null;
-    let draggedEntry = null;    // { entryId, athleteIds, oldCategoryCode, oldAgeCode }
+    let draggedEntry = null;    // { entryId, athleteIds, names, oldCategoryCode, oldAgeCode }
+    let draggedCategoryCode = null; // whole-category drag (category list item onto another one)
 
     // Belt/rank and country-flag helpers now come from the shared
     // TrueVAR library (see /static/js/truevar-lib.js) instead of
@@ -188,6 +202,9 @@ each browser's own print-to-PDF engine. #}
     }
 
     async function init() {
+        loadHistory();
+        updateHistoryButtons();
+
         let dimensions = [];
         try {
             const res = await fetch(`/api/tournaments/${TOURNAMENT_ID}/categories`);
@@ -199,6 +216,11 @@ each browser's own print-to-PDF engine. #}
         flatCategories = TrueVARCategories.flatten(dimensions);
         document.getElementById("showEmptyParaWrap").classList.toggle("hidden", !flatCategories.some(c => c.paraClassCode));
 
+        await loadCounts();
+        renderCategoryList();
+    }
+
+    async function loadCounts() {
         try {
             const res = await fetch(`/api/tournaments/${TOURNAMENT_ID}/category-counts`);
             const data = await res.json();
@@ -207,9 +229,22 @@ each browser's own print-to-PDF engine. #}
         } catch (err) {
             console.error("Failed to load category counts", err);
         }
-
         orphanCategories = findOrphanCategories();
-        renderCategoryList();
+    }
+
+    // After any write (action, undo, redo): pull authoritative counts from
+    // the server, drop every cached roster and re-render — simpler and
+    // safer than patching counts locally, especially for batch moves and
+    // for undoing something another tab/person may have touched since.
+    async function refreshAfterChange(selectCode) {
+        divisionRosterCache = {};
+        await loadCounts();
+        const code = selectCode || activeCategoryCode;
+        if (code && findCategory(code)) {
+            await selectCategory(code);
+        } else {
+            renderCategoryList();
+        }
     }
 
     // Registrations stored under a code the current schema doesn't produce
@@ -267,6 +302,9 @@ each browser's own print-to-PDF engine. #}
                     data-category-code="${escapeHtml(c.code)}" data-age-code="${escapeHtml(c.ageCode || "")}" data-gender-code="${escapeHtml(c.genderCode || "")}"
                     data-entry-type-code="${c.entryTypeCode}"
                     onclick="selectCategory('${c.code}')"
+                    ${categoryCounts[c.code] > 0 ? `draggable="true" title="Drag onto another category to move all its entries"
+                    ondragstart="onCategoryDragStart(event, this)"
+                    ondragend="onCategoryDragEnd(event, this)"` : ""}
                     ${c.orphan ? "" : `ondragover="onCategoryDragOver(event, this)"
                     ondragleave="onCategoryDragLeave(event, this)"
                     ondrop="onCategoryDrop(event, this)"`}>
@@ -336,10 +374,11 @@ each browser's own print-to-PDF engine. #}
             const club = members[0] ? members[0].club : "";
             const paraWarning = paraClassWarning(cat, members);
             const athleteIds = members.map(m => m.athleteId).join(",");
+            const plainNames = members.map(m => m.name).join(" & ");
 
             return `
                 <div class="cm-athlete-card" draggable="true"
-                    data-entry-id="${entryId}" data-athlete-ids="${athleteIds}"
+                    data-entry-id="${entryId}" data-athlete-ids="${athleteIds}" data-names="${escapeHtml(plainNames)}"
                     data-old-category-code="${cat.code}" data-old-age-code="${cat.ageCode}"
                     data-entry-type-code="${cat.entryTypeCode}"
                     ondragstart="onAthleteDragStart(event, this)"
@@ -347,7 +386,7 @@ each browser's own print-to-PDF engine. #}
                     <div class="cm-athlete-card-row">
                         <div class="cm-athlete-name">${namesHtml}</div>
                         <button type="button" class="cm-bin-btn" title="Remove completely"
-                            onclick="removeEntry(event, '${cat.code}', '${cat.ageCode}', '${entryId}')">
+                            onclick="removeEntry(event, this)">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <path d="M3 6h18" />
                                 <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
@@ -377,34 +416,22 @@ each browser's own print-to-PDF engine. #}
         return `Different para ${mode === "group" ? "groups" : "classes"}: ${classes.join(", ")}`;
     }
 
-    async function removeEntry(event, categoryCode, ageCode, entryId) {
+    async function removeEntry(event, btn) {
         event.stopPropagation(); // don't let this bubble into the card's drag handling
-        if (!confirm("Remove this entry completely? This can't be undone from here.")) return;
+        const card = btn.closest(".cm-athlete-card");
+        const cat = findCategory(card.dataset.oldCategoryCode);
+        if (!cat) return;
+        const names = card.dataset.names;
+        const undoable = !cat.orphan;
+        if (!confirm(`Remove ${names || "this entry"} from ${categoryDisplayLabel(cat)}?` +
+            (undoable ? "\n\nCtrl+Z undoes it." : "\n\nThis category isn't in the current schema, so this can't be undone."))) return;
 
-        try {
-            const res = await fetch(
-                `/api/tournaments/${TOURNAMENT_ID}/registrations/admin-remove/${categoryCode}/${entryId}?age_code=${encodeURIComponent(ageCode)}`,
-                { method: "DELETE" }
-            );
-            if (!res.ok) {
-                const body = await res.json().catch(() => ({}));
-                throw new Error(body.detail || `Remove failed (${res.status})`);
-            }
-
-            categoryCounts[categoryCode] = Math.max(0, (categoryCounts[categoryCode] || 1) - 1);
-            delete divisionRosterCache[ageCode];
-            orphanCategories = findOrphanCategories();
-
-            renderCategoryList();
-            if (activeCategoryCode) {
-                const activeCat = findCategory(activeCategoryCode);
-                if (activeCat) await selectCategory(activeCat.code);
-            }
-            showFlash("Entry removed.");
-        } catch (err) {
-            console.error("Remove failed", err);
-            showFlash(err.message || "Remove failed — try again.", true);
-        }
+        await performAction(`Remove ${names} from ${categoryDisplayLabel(cat)}`, [{
+            t: "remove",
+            athleteIds: card.dataset.athleteIds.split(",").filter(Boolean),
+            names,
+            cat: catDesc(cat),
+        }]);
     }
 
     // ── Add Athlete (search all athletes, no eligibility checks) ──────
@@ -475,129 +502,400 @@ each browser's own print-to-PDF engine. #}
         const cat = flatCategories.find(c => c.code === activeCategoryCode);
         if (!athlete || !cat) return;
 
+        closeAddAthlete();
+        await performAction(`Add ${athlete.displayName} to ${categoryDisplayLabel(cat)}`, [{
+            t: "add",
+            athleteIds: [athlete.id],
+            names: athlete.displayName,
+            cat: catDesc(cat),
+        }], cat.code);
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // ACTIONS + UNDO / REDO
+    //
+    // Every change on this page is a list of primitive steps:
+    //   { t: "move",   athleteIds, names, from: catDesc, to: catDesc }
+    //   { t: "add",    athleteIds, names, cat: catDesc }
+    //   { t: "remove", athleteIds, names, cat: catDesc }
+    // Each one is reversible with the same three admin endpoints, because
+    // an entry's id is always its sorted athlete ids joined by "-" (see
+    // _execute_registration_create in api_router.py): add ↔ remove, and a
+    // move is undone by moving back. A whole-category move is just one
+    // history op holding many "move" steps.
+    //
+    // History is kept in localStorage per tournament (survives reloads).
+    // Steps touching an orphan code (not in the current schema) can't be
+    // reversed — re-creating one needs entry type / gender codes we don't
+    // know — so actions involving them run but aren't recorded.
+    // ═══════════════════════════════════════════════════════════════
+    const HISTORY_KEY = `truevar:categoryManager:history:${TOURNAMENT_ID}`;
+    const HISTORY_LIMIT = 50;
+    let undoStack = [];   // [{ label, items, at }]
+    let redoStack = [];
+    let actionBusy = false;
+
+    function categoryDisplayLabel(cat) {
+        return cat.orphan ? cat.code : `${cat.groupLabel} · ${cat.label}`;
+    }
+
+    // Everything the API needs to (re)place an entry in a category — stored
+    // whole so undo still works if the schema / page state changes later.
+    function catDesc(cat) {
+        if (cat.orphan) return { code: cat.code, ageCode: cat.ageCode, label: cat.code, orphan: true };
+        return {
+            code: cat.code,
+            ageCode: cat.ageCode,
+            entryTypeCode: cat.entryTypeCode,
+            beltClassCode: cat.beltClassCode ?? null,
+            paraClassCode: cat.paraClassCode ?? null,
+            genderCode: cat.genderCode,
+            label: categoryDisplayLabel(cat),
+        };
+    }
+
+    function loadHistory() {
         try {
-            const res = await fetch(`/api/tournaments/${TOURNAMENT_ID}/registrations/admin-add`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    athleteIds: [athlete.id],
-                    entryTypeCode: cat.entryTypeCode,
-                    ageCode: cat.ageCode,
-                    beltClassCode: cat.beltClassCode,
-                    paraClassCode: cat.paraClassCode,
-                    genderCode: cat.genderCode,
-                    categoryCode: cat.code,
-                    categoryLabel: `${cat.groupLabel} · ${cat.label}`,
-                }),
-            });
-            if (!res.ok) {
-                const body = await res.json().catch(() => ({}));
-                throw new Error(body.detail || `Add failed (${res.status})`);
-            }
-
-            categoryCounts[cat.code] = (categoryCounts[cat.code] || 0) + 1;
-            delete divisionRosterCache[cat.ageCode];
-
-            closeAddAthlete();
-            renderCategoryList();
-            await selectCategory(cat.code);
-            showFlash(`${athlete.displayName} added to ${cat.groupLabel} · ${cat.label}.`);
-        } catch (err) {
-            console.error("Add athlete failed", err);
-            showFlash(err.message || "Add failed — try again.", true);
+            const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) || "{}");
+            undoStack = Array.isArray(saved.undo) ? saved.undo : [];
+            redoStack = Array.isArray(saved.redo) ? saved.redo : [];
+        } catch {
+            undoStack = [];
+            redoStack = [];
         }
     }
 
+    function saveHistory() {
+        undoStack = undoStack.slice(-HISTORY_LIMIT);
+        redoStack = redoStack.slice(-HISTORY_LIMIT);
+        try {
+            localStorage.setItem(HISTORY_KEY, JSON.stringify({ undo: undoStack, redo: redoStack }));
+        } catch (err) {
+            console.warn("Couldn't save undo history", err);
+        }
+        updateHistoryButtons();
+    }
+
+    // Another tab of this page changed the history — pick it up.
+    window.addEventListener("storage", (event) => {
+        if (event.key === HISTORY_KEY) {
+            loadHistory();
+            updateHistoryButtons();
+        }
+    });
+
+    function updateHistoryButtons() {
+        const undoBtn = document.getElementById("undoBtn");
+        const redoBtn = document.getElementById("redoBtn");
+        const nextUndo = undoStack[undoStack.length - 1];
+        const nextRedo = redoStack[redoStack.length - 1];
+        undoBtn.disabled = actionBusy || !nextUndo;
+        redoBtn.disabled = actionBusy || !nextRedo;
+        undoBtn.title = nextUndo ? `Undo: ${nextUndo.label} (Ctrl+Z)` : "Nothing to undo";
+        redoBtn.title = nextRedo ? `Redo: ${nextRedo.label} (Ctrl+Y)` : "Nothing to redo";
+    }
+
+    function isReversible(item) {
+        const cats = item.t === "move" ? [item.from, item.to] : [item.cat];
+        return cats.every(c => c && !c.orphan);
+    }
+
+    function invertItem(item) {
+        if (item.t === "move") return { ...item, from: item.to, to: item.from };
+        return { ...item, t: item.t === "add" ? "remove" : "add" };
+    }
+
+    async function apiCall(url, options) {
+        const res = await fetch(url, options);
+        if (!res.ok) {
+            const body = await res.json().catch(() => ({}));
+            throw new Error(body.detail || `Request failed (${res.status})`);
+        }
+        return res;
+    }
+
+    async function runItem(item) {
+        const base = `/api/tournaments/${TOURNAMENT_ID}/registrations`;
+        if (item.t === "move") {
+            return apiCall(`${base}/admin-move`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    athleteIds: item.athleteIds,
+                    oldCategoryCode: item.from.code,
+                    oldAgeCode: item.from.ageCode,
+                    newEntryTypeCode: item.to.entryTypeCode,
+                    newAgeCode: item.to.ageCode,
+                    newBeltClassCode: item.to.beltClassCode,
+                    newParaClassCode: item.to.paraClassCode,
+                    newGenderCode: item.to.genderCode,
+                    newCategoryCode: item.to.code,
+                    newCategoryLabel: item.to.label,
+                }),
+            });
+        }
+        if (item.t === "add") {
+            return apiCall(`${base}/admin-add`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    athleteIds: item.athleteIds,
+                    entryTypeCode: item.cat.entryTypeCode,
+                    ageCode: item.cat.ageCode,
+                    beltClassCode: item.cat.beltClassCode,
+                    paraClassCode: item.cat.paraClassCode,
+                    genderCode: item.cat.genderCode,
+                    categoryCode: item.cat.code,
+                    categoryLabel: item.cat.label,
+                }),
+            });
+        }
+        if (item.t === "remove") {
+            const entryId = [...item.athleteIds].sort().join("-");
+            return apiCall(
+                `${base}/admin-remove/${encodeURIComponent(item.cat.code)}/${encodeURIComponent(entryId)}?age_code=${encodeURIComponent(item.cat.ageCode)}`,
+                { method: "DELETE" },
+            );
+        }
+        throw new Error(`Unknown step "${item.t}"`);
+    }
+
+    // Runs steps one by one (never in parallel — each is its own Firestore
+    // transaction touching the same counts doc). Returns which succeeded.
+    async function runItems(items, progressLabel) {
+        const done = [];
+        const failed = [];
+        for (let i = 0; i < items.length; i++) {
+            if (progressLabel && items.length > 1) showFlash(`${progressLabel} ${i + 1}/${items.length}…`, false, true);
+            try {
+                await runItem(items[i]);
+                done.push(items[i]);
+            } catch (err) {
+                console.error("Step failed", items[i], err);
+                failed.push({ item: items[i], error: err.message || String(err) });
+            }
+        }
+        return { done, failed };
+    }
+
+    function resultMessage(verb, label, total, done, failed) {
+        if (!failed.length) return { text: `${verb}: ${label}.`, error: false };
+        const who = failed[0].item.names ? `${failed[0].item.names}: ` : "";
+        if (!done.length) return { text: `${verb} failed — ${who}${failed[0].error}`, error: true };
+        return { text: `${verb} ${done.length} of ${total} — ${failed.length} failed (${who}${failed[0].error}).`, error: true };
+    }
+
+    async function withBusy(fn) {
+        if (actionBusy) {
+            showFlash("Still saving the previous change — one moment…", true);
+            return;
+        }
+        actionBusy = true;
+        updateHistoryButtons();
+        try {
+            await fn();
+        } finally {
+            actionBusy = false;
+            updateHistoryButtons();
+        }
+    }
+
+    // A new user action: run it, record what succeeded, clear redo.
+    function performAction(label, items, selectCode) {
+        return withBusy(async () => {
+            const { done, failed } = await runItems(items, "Saving");
+            if (done.length) {
+                if (done.every(isReversible)) {
+                    undoStack.push({ label, items: done, at: Date.now() });
+                    redoStack = [];
+                    saveHistory();
+                } else {
+                    console.warn("Action involves a category outside the schema — not added to undo history.");
+                }
+            }
+            await refreshAfterChange(selectCode);
+            const msg = resultMessage("Done", label, items.length, done, failed);
+            showFlash(msg.text + (done.length && !done.every(isReversible) ? " (can't be undone)" : ""), msg.error);
+        });
+    }
+
+    // Undo: reverse the op's steps in reverse order. Steps that reverse
+    // cleanly move to the redo stack; any that fail (e.g. someone changed
+    // that entry since) stay on the undo stack so a retry is possible.
+    function undo() {
+        return withBusy(async () => {
+            const op = undoStack.pop();
+            if (!op) return;
+            const reversed = [...op.items].reverse();
+            const inverted = reversed.map(invertItem);
+            const { done, failed } = await runItems(inverted, "Undoing");
+            // runItems hands back the same objects it was given, so map
+            // each inverted step that succeeded back to its original.
+            const undoneOriginals = reversed.filter((_, i) => done.includes(inverted[i]));
+            finishHistoryStep(op, undoneOriginals, undoStack, redoStack);
+            await refreshAfterChange();
+            const msg = resultMessage("Undone", op.label, op.items.length, done, failed);
+            showFlash(msg.text, msg.error);
+        });
+    }
+
+    function redo() {
+        return withBusy(async () => {
+            const op = redoStack.pop();
+            if (!op) return;
+            const { done, failed } = await runItems(op.items, "Redoing");
+            finishHistoryStep(op, done, redoStack, undoStack);
+            await refreshAfterChange();
+            const msg = resultMessage("Redone", op.label, op.items.length, done, failed);
+            showFlash(msg.text, msg.error);
+        });
+    }
+
+    // `succeeded` are the op's ORIGINAL items that went through. Those go
+    // to `toStack`; the rest go back onto `fromStack` to retry later.
+    function finishHistoryStep(op, succeeded, fromStack, toStack) {
+        const remaining = op.items.filter(it => !succeeded.includes(it));
+        if (succeeded.length) toStack.push({ ...op, items: op.items.filter(it => succeeded.includes(it)) });
+        if (remaining.length) fromStack.push({ ...op, items: remaining });
+        saveHistory();
+    }
+
     // ── Drag and drop ───────────────────────────────────────────────
+    // Two things can be dragged onto a category in the list:
+    //   • an entry card from the roster pane → move that entry
+    //   • another category from the list itself → move ALL its entries
     function onAthleteDragStart(event, el) {
+        draggedCategoryCode = null;
         draggedEntry = {
             entryId: el.dataset.entryId,
             athleteIds: el.dataset.athleteIds.split(",").filter(Boolean),
+            names: el.dataset.names,
             oldCategoryCode: el.dataset.oldCategoryCode,
             oldAgeCode: el.dataset.oldAgeCode,
             oldEntryTypeCode: el.dataset.entryTypeCode,
         };
         el.classList.add("cm-athlete-card--dragging");
         event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", el.dataset.entryId); // Firefox won't start a drag without data
     }
 
     function onAthleteDragEnd(event, el) {
         el.classList.remove("cm-athlete-card--dragging");
     }
 
+    function onCategoryDragStart(event, el) {
+        draggedEntry = null;
+        draggedCategoryCode = el.dataset.categoryCode;
+        el.classList.add("cm-category-item--dragging");
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", draggedCategoryCode);
+    }
+
+    function onCategoryDragEnd(event, el) {
+        el.classList.remove("cm-category-item--dragging");
+        document.querySelectorAll(".cm-category-item--drop-target").forEach(n => n.classList.remove("cm-category-item--drop-target"));
+        // Cleared on a tick so the drop handler (which fires first) still sees it.
+        setTimeout(() => { draggedCategoryCode = null; }, 0);
+    }
+
+    function draggedSourceCode() {
+        return draggedEntry ? draggedEntry.oldCategoryCode : draggedCategoryCode;
+    }
+
     function onCategoryDragOver(event, el) {
-        if (!draggedEntry) return;
+        const source = draggedSourceCode();
+        if (!source) return;
         event.preventDefault();
-        if (el.dataset.categoryCode !== draggedEntry.oldCategoryCode) {
+        if (el.dataset.categoryCode !== source) {
             el.classList.add("cm-category-item--drop-target");
+            el.classList.toggle("cm-category-item--drop-target-all", !!draggedCategoryCode);
         }
     }
 
     function onCategoryDragLeave(event, el) {
-        el.classList.remove("cm-category-item--drop-target");
+        el.classList.remove("cm-category-item--drop-target", "cm-category-item--drop-target-all");
     }
 
     async function onCategoryDrop(event, el) {
         event.preventDefault();
-        el.classList.remove("cm-category-item--drop-target");
-        if (!draggedEntry) return;
+        el.classList.remove("cm-category-item--drop-target", "cm-category-item--drop-target-all");
 
-        const newCategoryCode = el.dataset.categoryCode;
-        if (newCategoryCode === draggedEntry.oldCategoryCode) return; // dropped on itself — no-op
+        const target = flatCategories.find(c => c.code === el.dataset.categoryCode);
+        const entry = draggedEntry;
+        const sourceCategoryCode = draggedCategoryCode;
+        draggedEntry = null;
+        draggedCategoryCode = null;
+        if (!target) return;
 
-        const cat = flatCategories.find(c => c.code === newCategoryCode);
-        if (!cat) return;
-
-        try {
-            const res = await fetch(`/api/tournaments/${TOURNAMENT_ID}/registrations/admin-move`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    athleteIds: draggedEntry.athleteIds,
-                    oldCategoryCode: draggedEntry.oldCategoryCode,
-                    oldAgeCode: draggedEntry.oldAgeCode,
-                    newEntryTypeCode: cat.entryTypeCode,
-                    newAgeCode: cat.ageCode,
-                    newBeltClassCode: cat.beltClassCode,
-                    newParaClassCode: cat.paraClassCode,
-                    newGenderCode: cat.genderCode,
-                    newCategoryCode: cat.code,
-                    newCategoryLabel: `${cat.groupLabel} · ${cat.label}`,
-                }),
-            });
-
-            if (!res.ok) {
-                const body = await res.json().catch(() => ({}));
-                throw new Error(body.detail || `Move failed (${res.status})`);
-            }
-
-            // Update local counts and invalidate both affected divisions'
-            // cached rosters so a re-select fetches fresh data.
-            categoryCounts[draggedEntry.oldCategoryCode] = Math.max(0, (categoryCounts[draggedEntry.oldCategoryCode] || 1) - 1);
-            categoryCounts[newCategoryCode] = (categoryCounts[newCategoryCode] || 0) + 1;
-            delete divisionRosterCache[draggedEntry.oldAgeCode];
-            delete divisionRosterCache[cat.ageCode];
-            orphanCategories = findOrphanCategories();
-
-            renderCategoryList();
-            if (activeCategoryCode) {
-                const activeCat = findCategory(activeCategoryCode);
-                if (activeCat) await selectCategory(activeCat.code);
-            }
-            showFlash(`Moved to ${cat.groupLabel} · ${cat.label}.`);
-        } catch (err) {
-            console.error("Move failed", err);
-            showFlash(err.message || "Move failed — try again.", true);
-        } finally {
-            draggedEntry = null;
+        if (sourceCategoryCode) {
+            if (sourceCategoryCode !== target.code) await moveWholeCategory(sourceCategoryCode, target);
+            return;
         }
+        if (!entry || entry.oldCategoryCode === target.code) return; // nothing dragged / dropped on itself
+
+        const from = findCategory(entry.oldCategoryCode);
+        if (!from) return;
+        await performAction(`Move ${entry.names || "entry"} → ${categoryDisplayLabel(target)}`, [{
+            t: "move",
+            athleteIds: entry.athleteIds,
+            names: entry.names,
+            from: catDesc(from),
+            to: catDesc(target),
+        }]);
     }
 
-    function showFlash(text, isError) {
-        const el = document.getElementById("flash");
-        el.textContent = text;
-        el.className = `flash-banner ${isError ? "flash-banner--error" : ""}`;
-        setTimeout(() => el.classList.add("hidden"), 2500);
+    // Moves every entry of `sourceCode` into `target`, one admin-move per
+    // entry (same endpoint as dragging a single card), recorded as ONE
+    // undo step.
+    async function moveWholeCategory(sourceCode, target) {
+        const source = findCategory(sourceCode);
+        if (!source) return;
+        if (!source.ageCode) {
+            showFlash("Can't tell which age division that category belongs to — move its entries one by one.", true);
+            return;
+        }
+
+        let entries;
+        try {
+            const res = await fetch(`/api/tournaments/${TOURNAMENT_ID}/division-rosters/${source.ageCode}`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            divisionRosterCache[source.ageCode] = data.athletes || {};
+            entries = (data.athletes || {})[source.code] || {};
+        } catch (err) {
+            console.error("Failed to load source roster", err);
+            showFlash("Couldn't load that category's entries — try again.", true);
+            return;
+        }
+
+        const items = Object.entries(entries).map(([entryId, entry]) => {
+            const members = entry.members || [];
+            return {
+                t: "move",
+                athleteIds: members.length ? members.map(m => m.athleteId) : entryId.split("-"),
+                names: members.map(m => m.name).join(" & ") || entryId,
+                from: catDesc(source),
+                to: catDesc(target),
+            };
+        });
+        if (!items.length) {
+            showFlash(`${categoryDisplayLabel(source)} has no entries to move.`, true);
+            return;
+        }
+
+        const n = items.length;
+        if (!confirm(
+            `Move all ${n} entr${n === 1 ? "y" : "ies"}\n\nfrom: ${categoryDisplayLabel(source)}\nto:   ${categoryDisplayLabel(target)}\n\n` +
+            (source.orphan ? "The source isn't in the current schema, so this can't be undone." : "Ctrl+Z undoes the whole move.")
+        )) return;
+
+        await performAction(`Move all of ${categoryDisplayLabel(source)} (${n}) → ${categoryDisplayLabel(target)}`, items, target.code);
+    }
+
+    // Floating toast from dashboard/base.html. One "page" toast that
+    // updates in place, so progress ("Saving 3/7…") doesn't stack up.
+    function showFlash(text, isError, sticky) {
+        dashToast(text, { error: isError, id: "cm", duration: sticky ? 0 : undefined });
     }
 
     function escapeHtml(str) {
@@ -625,12 +923,8 @@ each browser's own print-to-PDF engine. #}
     // as vectors directly, so the generated PDF is byte-for-byte the
     // same no matter whose machine generated it.
     //
-    // Nothing is downloaded to disk: openForPrint() below calls
-    // jsPDF's autoPrint() (which embeds a /Print OpenAction in the PDF
-    // itself) and opens the result as a blob: URL in a new tab. Any
-    // browser's built-in PDF viewer honors that action and raises its
-    // print dialog as soon as the document loads — no save step, no
-    // file left behind.
+    // Both are downloaded right away (no print dialog). Text uses the
+    // Unicode font from bracket-sheets.js so Slovak names print correctly.
     // ═══════════════════════════════════════════════════════════════
 
     const PDF_MARGIN = 14; // mm, both sides — matches A4 page width math below
@@ -654,39 +948,38 @@ each browser's own print-to-PDF engine. #}
         return `${safeTitle || "tournament"}_${kind}.pdf`;
     }
 
-    // Opens the generated PDF in a new tab and immediately triggers that
-    // tab's print dialog — nothing is saved to disk. autoPrint() embeds a
-    // /Print OpenAction in the PDF itself, which the browser's built-in
-    // PDF viewer (Chrome, Edge, Firefox) honors as soon as the document
-    // loads, so this works even though we never get a reliable load-event
-    // handle on the popup window (blob: PDF tabs don't consistently fire
-    // one). The document title is set so the print dialog / tab shows a
-    // sensible name even though it's never written to a file.
-    function openForPrint(doc, filename) {
-        doc.autoPrint();
+    // A4 jsPDF doc with the Unicode font registered. doc.__font is the
+    // family to use; tx() makes text safe for it (transliterates only if
+    // the font couldn't be loaded and Helvetica is the fallback).
+    async function newPdfDoc() {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+        doc.__font = window.BracketSheets ? await BracketSheets.applyPdfFont(doc) : "helvetica";
+        doc.tx = s => (window.BracketSheets ? BracketSheets.pdfText(doc, s) : String(s ?? ""));
+        return doc;
+    }
+
+    async function savePdf(doc, filename) {
         doc.setProperties({ title: filename });
-        const blobUrl = doc.output("bloburl");
-        const win = window.open(blobUrl, "_blank");
-        if (!win) {
-            throw new Error("Pop-up blocked — allow pop-ups for this site to print directly.");
-        }
+        if (window.BracketSheets) await BracketSheets.stampLogo(doc, { margin: PDF_MARGIN }); // our logo, every page
+        doc.save(filename);
     }
 
     // Draws the shared page header (tournament title + club line) at the
     // top of whatever page is currently active in `doc`.
     function drawPageHeader(doc, clubName, sectionLabel) {
-        doc.setFont("helvetica", "bold");
+        doc.setFont(doc.__font, "bold");
         doc.setFontSize(14);
         doc.setTextColor(17, 17, 17);
-        doc.text(TOURNAMENT_TITLE, PDF_MARGIN, 18);
+        doc.text(doc.tx(TOURNAMENT_TITLE), PDF_MARGIN, 18);
 
         doc.setFontSize(13);
-        doc.text(clubName || "No Club", PDF_MARGIN, 26);
+        doc.text(doc.tx(clubName || "No Club"), PDF_MARGIN, 26);
 
         if (sectionLabel) {
             doc.setFontSize(11);
             doc.setTextColor(220, 38, 38);
-            doc.text(sectionLabel, PDF_MARGIN, 33);
+            doc.text(doc.tx(sectionLabel), PDF_MARGIN, 33);
             doc.setTextColor(17, 17, 17);
         }
     }
@@ -714,9 +1007,8 @@ each browser's own print-to-PDF engine. #}
     // birthYear / rank come from /weighin-data; either may be missing
     // (no birthday on file, or a sport with no rank concept) and then
     // the cell is simply left blank.
-    function buildWeighInDoc(data) {
-        const { jsPDF } = window.jspdf;
-        const doc = new jsPDF({ unit: "mm", format: "a4" });
+    async function buildWeighInDoc(data) {
+        const doc = await newPdfDoc();
         let isFirstPage = true;
 
         const columnWidths = { id: 8, participant: 46, birth: 12, rank: 14, category: 50, w1: 17, w2: 17, sig: 18 };
@@ -739,7 +1031,7 @@ each browser's own print-to-PDF engine. #}
             doc.autoTable({
                 startY: 37,
                 head: [["No.", "Participant", "Year of birth", "Rank", "Category", "1st weighin", "Final weighin", "Signature"]],
-                body,
+                body: body.map(row => row.map(doc.tx)),
                 columnStyles: {
                     0: { cellWidth: columnWidths.id },
                     1: { cellWidth: columnWidths.participant },
@@ -750,8 +1042,8 @@ each browser's own print-to-PDF engine. #}
                     6: { cellWidth: columnWidths.w2 },
                     7: { cellWidth: columnWidths.sig },
                 },
-                styles: { fontSize: 8, cellPadding: 1.3, lineColor: [17, 17, 17], lineWidth: 0.2 },
-                headStyles: { fillColor: [255, 255, 255], textColor: [17, 17, 17], fontStyle: "bold", lineWidth: 0.3 },
+                styles: { font: doc.__font, fontSize: 8, cellPadding: 1.3, lineColor: [17, 17, 17], lineWidth: 0.2 },
+                headStyles: { font: doc.__font, fillColor: [255, 255, 255], textColor: [17, 17, 17], fontStyle: "bold", lineWidth: 0.3 },
                 theme: "grid",
                 margin: { left: PDF_MARGIN, right: PDF_MARGIN },
             });
@@ -787,8 +1079,8 @@ each browser's own print-to-PDF engine. #}
                 showFlash("No active registrations to generate a sheet from.", true);
                 return;
             }
-            openForPrint(buildWeighInDoc(data), pdfFilename("weighin"));
-            showFlash("Weigh-in sheet opened for printing.");
+            await savePdf(await buildWeighInDoc(data), pdfFilename("weighin"));
+            showFlash("Weigh-in sheet downloaded.");
         } catch (err) {
             console.error(err);
             showFlash(err.message || "Failed to generate sheet.", true);
@@ -804,9 +1096,8 @@ each browser's own print-to-PDF engine. #}
     // minimum on the Signature column was inflating every row on the
     // page, not just that column. No. and Signature are narrow fixed
     // widths since neither needs much room.
-    function buildRegistrationDoc(data) {
-        const { jsPDF } = window.jspdf;
-        const doc = new jsPDF({ unit: "mm", format: "a4" });
+    async function buildRegistrationDoc(data) {
+        const doc = await newPdfDoc();
         let isFirstPage = true;
 
         const columnWidths = { id: 8, participant: 77, category: 77, sig: 20 };
@@ -825,15 +1116,15 @@ each browser's own print-to-PDF engine. #}
             doc.autoTable({
                 startY: 32,
                 head: [["No.", "Participant", "Category", "Signature"]],
-                body,
+                body: body.map(row => row.map(doc.tx)),
                 columnStyles: {
                     0: { cellWidth: columnWidths.id },
                     1: { cellWidth: columnWidths.participant },
                     2: { cellWidth: columnWidths.category },
                     3: { cellWidth: columnWidths.sig },
                 },
-                styles: { fontSize: 8, cellPadding: 1.3, lineColor: [17, 17, 17], lineWidth: 0.2 },
-                headStyles: { fillColor: [255, 255, 255], textColor: [17, 17, 17], fontStyle: "bold", lineWidth: 0.3 },
+                styles: { font: doc.__font, fontSize: 8, cellPadding: 1.3, lineColor: [17, 17, 17], lineWidth: 0.2 },
+                headStyles: { font: doc.__font, fillColor: [255, 255, 255], textColor: [17, 17, 17], fontStyle: "bold", lineWidth: 0.3 },
                 theme: "grid",
                 margin: { left: PDF_MARGIN, right: PDF_MARGIN },
             });
@@ -951,8 +1242,8 @@ each browser's own print-to-PDF engine. #}
                 showFlash("No active registrations to generate a sheet from.", true);
                 return;
             }
-            openForPrint(buildRegistrationDoc(data), pdfFilename("registration"));
-            showFlash("Registration sheet opened for printing.");
+            await savePdf(await buildRegistrationDoc(data), pdfFilename("registration"));
+            showFlash("Registration sheet downloaded.");
         } catch (err) {
             console.error(err);
             showFlash(err.message || "Failed to generate sheet.", true);
@@ -1122,6 +1413,21 @@ each browser's own print-to-PDF engine. #}
     // visibility. Not discoverable from the UI on purpose (see the
     // button's own comment above).
     document.addEventListener("keydown", (event) => {
+        // Ctrl/Cmd+Z = undo, Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z = redo. Left
+        // alone while typing in a text field so the browser's own text
+        // undo keeps working in the filter / athlete search boxes.
+        const mod = event.ctrlKey || event.metaKey;
+        const key = event.key.toLowerCase();
+        if (mod && !event.altKey && (key === "z" || key === "y")) {
+            const t = event.target;
+            const typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+            if (typing) return;
+            event.preventDefault();
+            if (key === "y" || event.shiftKey) redo();
+            else undo();
+            return;
+        }
+
         if (event.ctrlKey && event.altKey && (event.key === "j" || event.key === "J")) {
             event.preventDefault();
             const btn = document.getElementById("loadTestDataBtn");
@@ -1289,10 +1595,6 @@ each browser's own print-to-PDF engine. #}
         min-width: 220px;
     }
 
-    .cm-hint {
-        margin-top: -0.5rem;
-        font-size: 0.9rem;
-    }
 
     .cm-board {
         display: grid;
@@ -1397,6 +1699,27 @@ each browser's own print-to-PDF engine. #}
         background: var(--green-bg);
         border-color: var(--green);
     }
+
+    /* Whole-category drop: dashed outline so it reads differently from a
+       single-entry move. */
+    .cm-category-item--drop-target-all {
+        border-style: dashed;
+        border-width: 2px;
+    }
+
+    .cm-category-item[draggable="true"] {
+        cursor: grab;
+    }
+
+    .cm-category-item--dragging {
+        opacity: 0.4;
+    }
+
+    .cm-history-btns {
+        display: inline-flex;
+        gap: .4rem;
+    }
+
 
     .cm-count {
         font-size: 0.76rem;
@@ -1580,17 +1903,5 @@ each browser's own print-to-PDF engine. #}
         justify-content: flex-end;
     }
 
-    .flash-banner {
-        padding: 0.75rem 1rem;
-        border-radius: 8px;
-        background: var(--green-bg);
-        color: var(--green);
-        font-size: 0.9rem;
-    }
-
-    .flash-banner--error {
-        background: #fef2f2;
-        color: #b91c1c;
-    }
 </style>
 {% endblock %}

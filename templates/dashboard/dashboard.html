@@ -2,7 +2,6 @@
 {% block content %}
 
 {# ?msg=… from redirects (e.g. "Tournament deleted." from the detail page) #}
-<p id="dash-message" class="ops-message" role="status" hidden></p>
 
 <div class="tcal" role="table" aria-label="Tournament calendar">
     <div class="tcal-row tcal-head" role="row">
@@ -102,11 +101,7 @@
         const params = new URLSearchParams(location.search);
         const msg = params.get("msg");
         if (!msg) return;
-        const el = document.getElementById("dash-message");
-        el.textContent = msg;
-        el.classList.toggle("is-error", /error|fail/i.test(msg));
-        el.hidden = false;
-        setTimeout(() => { el.hidden = true; }, 6000);
+        dashToast(msg, { error: /error|fail/i.test(msg) });
         params.delete("msg");
         history.replaceState({}, "", location.pathname + (params.toString() ? "?" + params : ""));
     })();

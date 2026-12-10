@@ -1,7 +1,8 @@
 """Inventory — every piece of hardware we own, in one Firestore collection.
 
     inventory/{itemId}
-        type         "truevar_case" | "sim_router" | "access_point" | "printer" | "other"
+        type         "truevar_case" | "truevar_lite" | "sim_router" | "access_point"
+                     | "printer" | "other"
         name         display name ("Darth Plagueis", "Teltonika RUT240 #2")
         description  free text shown on the item's page (optional)
         photoUrl     photo of the item (optional): an http(s) link, or a path on
@@ -35,14 +36,20 @@ Every write here updates both; renaming/re-photographing or deleting an item
 updates the tournaments' copies too. The copies are for display/lookup —
 TrueVAR core re-reads the real tournament docs to decide what's "today".
 
-For a TrueVAR case the document ID IS its license key: the case's OS reads
-inventory/{licenseKey} at preflight to know it's licensed and which
-tournament it's bound to. That's why the ID is never editable here and a
-case's type can't be changed afterwards (it would stop being a licence).
+LICENCES. For a TrueVAR case the document ID IS its license key: the case's
+OS reads inventory/{licenseKey} at preflight to know it's licensed and which
+tournament it's bound to. A TrueVAR Lite licence ("truevar_lite") is the
+same for the Windows app TrueVAR Lite — and only for it: the app accepts no
+other type, a case accepts no TL licence. The key is generated when the item
+is added (it can be typed instead, e.g. for testing) and is never editable
+afterwards; a licensed item's type can't be changed either (it would stop
+being that licence). TL items are many and hidden on the inventory page
+until "Show TLs" (next to the TrueVAR Case section) is clicked.
 
 This replaces the old `cases` collection — see
 scripts/migrate_cases_to_inventory.py. TOS only ("inventory:manage").
 """
+import re
 from datetime import datetime, timezone
 from typing import Dict, List, Literal, Optional
 from urllib.parse import urlparse
@@ -51,6 +58,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from firebase_admin import firestore
+from google.api_core.exceptions import AlreadyExists
 
 from infrastructure.auth_common import db
 from infrastructure.routers.operator_auth import require_operator
@@ -59,15 +67,30 @@ INVENTORY_COLLECTION = "inventory"
 BUGS_SUBCOLLECTION = "bugs"
 LEGACY_CASES_COLLECTION = "cases"   # pre-inventory; read-only fallback in TrueVAR core
 CASE_TYPE = "truevar_case"
+LITE_TYPE = "truevar_lite"          # TrueVAR Lite (the Windows app) licence
+LICENSED_TYPES = (CASE_TYPE, LITE_TYPE)   # the document ID is a licence key
 
 # Display order on the inventory page. Add a type here to offer it in the UI.
 INVENTORY_TYPES: Dict[str, str] = {
     CASE_TYPE: "TrueVAR Case",
+    LITE_TYPE: "TrueVAR Lite",
     "sim_router": "SIM Router",
     "access_point": "Access Point",
     "printer": "Printer",
     "other": "Other",
 }
+
+# Pre-filled in the "Add item" dialog (static/assets/images/).
+DEFAULT_PHOTOS: Dict[str, str] = {
+    CASE_TYPE: "/static/assets/images/truevar_case.jpg",
+    LITE_TYPE: "/static/assets/images/truevar_lite.jpg",
+    "sim_router": "/static/assets/images/sim_router.jpg",
+    "access_point": "/static/assets/images/ap.jpg",
+    "printer": "/static/assets/images/printer.jpg",
+}
+
+# A licence key typed in the "Add item" dialog: it becomes the document ID.
+LICENCE_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
 MAX_NAME, MAX_DESCRIPTION = 120, 2000
 MAX_BUG_TITLE, MAX_BUG_DETAILS = 150, 4000
@@ -157,6 +180,8 @@ def _public_item(item_id: str, d: dict) -> dict:
         "photoUrl": d.get("photoUrl"),
         "openBugs": int(d.get("openBugs") or 0),
         "isCase": t == CASE_TYPE,
+        "isLite": t == LITE_TYPE,
+        "isLicensed": t in LICENSED_TYPES,
         "tournamentId": d.get("tournamentId"),
         "courtId": str(court) if court not in (None, "") else None,
         "chosenLabel": _when(d.get("tournamentChosenAt")),
@@ -167,7 +192,7 @@ def _public_item(item_id: str, d: dict) -> dict:
 
 def _attach_tournament_titles(items: List[dict]) -> None:
     """Resolves each case's binding to a tournament title — one batched read."""
-    bound_ids = sorted({i["tournamentId"] for i in items if i["isCase"] and i["tournamentId"]})
+    bound_ids = sorted({i["tournamentId"] for i in items if i["isLicensed"] and i["tournamentId"]})
     titles: Dict[str, Optional[str]] = {}
     if bound_ids:
         refs = [db.collection("tournaments").document(tid) for tid in bound_ids]
@@ -291,6 +316,11 @@ def _tournament_copy(tournament_id: str, t: dict) -> dict:
 
 META_SUBCOLLECTION, META_INVENTORY_DOC = "meta", "inventory"
 
+# Removes a TrueVAR case's binding (written by the case: tournament/court it
+# is booted into). Used when the case is taken off that tournament.
+_CLEAR_BINDING = {"tournamentId": firestore.DELETE_FIELD, "courtId": firestore.DELETE_FIELD,
+                  "tournamentChosenAt": firestore.DELETE_FIELD}
+
 
 def refresh_tournament_in_inventory(tournament_id: str, t: dict) -> int:
     """After a tournament's title/date changed: rewrites the copy every
@@ -353,6 +383,8 @@ class CreateInventoryItemRequest(BaseModel):
     name: str
     photoUrl: Optional[str] = None
     description: Optional[str] = None
+    # Licensed types only: the licence key (= document ID). Left out → generated.
+    licenseKey: Optional[str] = None
 
 
 class UpdateInventoryItemRequest(BaseModel):
@@ -378,10 +410,17 @@ def list_inventory_endpoint():
 
 @inventory_router.post("", status_code=status.HTTP_201_CREATED, dependencies=MANAGE)
 def create_inventory_item_endpoint(payload: CreateInventoryItemRequest, request: Request):
-    """New item with an auto-generated ID. For a TrueVAR case that ID is the
-    licence key to configure on the device."""
+    """New item. Its ID is generated — or, for a licensed type (TrueVAR case,
+    TrueVAR Lite), the licence key given in the dialog. That ID is the
+    licence key to enter on the device / in the app."""
+    item_type = _clean_type(payload.type)
+    key = (payload.licenseKey or "").strip()
+    if key and item_type not in LICENSED_TYPES:
+        raise HTTPException(status_code=400, detail="Only a TrueVAR Case or TrueVAR Lite has a licence key.")
+    if key and not LICENCE_KEY_RE.match(key):
+        raise HTTPException(status_code=400, detail="Licence key: 6–64 characters, letters, digits, - and _ only.")
     doc = {
-        "type": _clean_type(payload.type),
+        "type": item_type,
         "name": _clean_name(payload.name),
         "description": _clean_text(payload.description, "Description", MAX_DESCRIPTION),
         "photoUrl": _clean_photo_url(payload.photoUrl),
@@ -390,8 +429,19 @@ def create_inventory_item_endpoint(payload: CreateInventoryItemRequest, request:
         "createdBy": _who(request)["uid"],
         "updatedAt": firestore.SERVER_TIMESTAMP,
     }
-    ref = db.collection(INVENTORY_COLLECTION).document()
-    ref.set(doc)
+    col = db.collection(INVENTORY_COLLECTION)
+    if key:
+        ref = col.document(key)
+        # A key in the old `cases` collection is a licence too (core falls back to it).
+        if db.collection(LEGACY_CASES_COLLECTION).document(key).get().exists:
+            raise HTTPException(status_code=409, detail="That licence key is already used.")
+        try:
+            ref.create(doc)          # fails if the ID exists: never overwrite an item
+        except AlreadyExists:
+            raise HTTPException(status_code=409, detail="That licence key is already used.")
+    else:
+        ref = col.document()
+        ref.set(doc)
     return {"message": "Item added", "item": _public_item(ref.id, doc)}
 
 
@@ -548,14 +598,14 @@ def schedule_items(tournament_id: str, item_ids: List[str]) -> dict:
     items = {i: (snaps[i].to_dict() or {}) for i in ids}
 
     # Same-day check for cases: read every other tournament they're on, once.
-    other_ids = sorted({e.get("tournamentId") for i, it in items.items() if it.get("type") == CASE_TYPE
+    other_ids = sorted({e.get("tournamentId") for i, it in items.items() if it.get("type") in LICENSED_TYPES
                         for e in it.get("scheduledTournaments") or []
                         if e.get("tournamentId") and e.get("tournamentId") != tournament_id})
     other = {s.id: (s.to_dict() or {}) for s in db.get_all(
         [db.collection("tournaments").document(o) for o in other_ids]) if s.exists} if other_ids else {}
     warnings = []
     for i, it in items.items():
-        if it.get("type") != CASE_TYPE:
+        if it.get("type") not in LICENSED_TYPES:
             continue
         clash = [other[e["tournamentId"]].get("title") or e["tournamentId"]
                  for e in it.get("scheduledTournaments") or []
@@ -592,7 +642,12 @@ def schedule_item_endpoint(item_id: str, tournament_id: str):
 def unschedule_item_endpoint(item_id: str, tournament_id: str):
     """Removes the pairing from both sides. Works when either side is
     already gone (a deleted tournament still listed on the item, or the
-    reverse)."""
+    reverse).
+
+    A TrueVAR case booted into this tournament also loses that binding
+    (tournamentId/courtId/tournamentChosenAt). Otherwise the case, and
+    TrueVAR Lite (which opens case.tournamentId first), would keep opening
+    the tournament it was just taken off."""
     item_ref = db.collection(INVENTORY_COLLECTION).document(item_id)
     item_snap, t_snap = item_ref.get(), db.collection("tournaments").document(tournament_id).get()
     if not item_snap.exists and not t_snap.exists:
@@ -601,12 +656,18 @@ def unschedule_item_endpoint(item_id: str, tournament_id: str):
     batch = db.batch()
     if t_snap.exists:
         _write_meta(batch, tournament_id, [e for e in _meta_items(tournament_id) if e.get("id") != item_id])
+    binding_cleared = False
     if item_snap.exists:
-        entries = [e for e in (item_snap.to_dict() or {}).get("scheduledTournaments") or []
+        item = item_snap.to_dict() or {}
+        entries = [e for e in item.get("scheduledTournaments") or []
                    if e.get("tournamentId") != tournament_id]
-        batch.update(item_ref, _item_schedule_fields(entries))
+        fields = _item_schedule_fields(entries)
+        if item.get("tournamentId") == tournament_id:
+            fields.update(_CLEAR_BINDING)
+            binding_cleared = True
+        batch.update(item_ref, fields)
     batch.commit()
-    return {"message": "Item unscheduled"}
+    return {"message": "Item unscheduled", "bindingCleared": binding_cleared}
 
 
 # ── Tournament deleted → clean up inventory ───────────────────────────────
@@ -632,10 +693,66 @@ def remove_tournament_from_inventory(tournament_id: str) -> Dict[str, int]:
         schedules += 1
 
     for snap in col.where("tournamentId", "==", tournament_id).stream():
-        batch.update(snap.reference, {"tournamentId": firestore.DELETE_FIELD, "courtId": firestore.DELETE_FIELD,
-                                      "tournamentChosenAt": firestore.DELETE_FIELD})
+        batch.update(snap.reference, dict(_CLEAR_BINDING))
         bindings += 1
 
     if schedules or bindings:
         batch.commit()
     return {"inventory_schedules": schedules, "case_bindings": bindings}
+
+# ── API: a tournament's equipment, for its live queue ─────────────────────
+# The equipment circles on the live queue page. Not TOS-only: anyone who
+# runs the tournament's live queue ("matches:manage" on THAT tournament —
+# TCO / TOO only when selected for it) may read the items scheduled for it,
+# change an item's description and report a bug. Only items scheduled for
+# the tournament (tournaments/{tid}/meta/inventory) are reachable here.
+
+LIVE = [Depends(require_operator("matches:manage"))]
+
+
+class EquipmentDescriptionRequest(BaseModel):
+    description: str = ""
+
+
+def _scheduled_item_ref(tournament_id: str, item_id: str):
+    if not any(e.get("id") == item_id for e in _meta_items(tournament_id)):
+        raise HTTPException(status_code=404, detail="This item isn't scheduled for this tournament.")
+    return _item_ref(item_id)
+
+
+@inventory_router.get("/tournaments/{tournament_id}/items", dependencies=LIVE)
+def tournament_equipment_endpoint(tournament_id: str):
+    """The scheduled items read live (description, photo, open bugs), in
+    the tournament page's order, each with its pending bug reports."""
+    listed = tournament_scheduled_items(tournament_id)
+    if not listed:
+        return {"items": []}
+    snaps = {s.id: s for s in db.get_all([db.collection(INVENTORY_COLLECTION).document(e["id"]) for e in listed])}
+    items = []
+    for e in listed:
+        snap = snaps.get(e["id"])
+        if not snap or not snap.exists:
+            continue
+        item = _public_item(snap.id, snap.to_dict() or {})
+        item["pendingBugs"] = [_public_bug(b.id, b.to_dict() or {})
+                               for b in _bugs_col(snap.id).where("status", "==", "pending").stream()]
+        for b in item["pendingBugs"]:
+            b.pop("createdAt", None)
+            b.pop("resolvedAt", None)
+        items.append(item)
+    return {"items": items}
+
+
+@inventory_router.patch("/tournaments/{tournament_id}/items/{item_id}", dependencies=LIVE)
+def tournament_equipment_description_endpoint(tournament_id: str, item_id: str, payload: EquipmentDescriptionRequest):
+    ref, current = _scheduled_item_ref(tournament_id, item_id)
+    description = _clean_text(payload.description, "Description", MAX_DESCRIPTION)
+    ref.update({"description": description, "updatedAt": firestore.SERVER_TIMESTAMP})
+    return {"message": "Description saved", "item": _public_item(item_id, {**current, "description": description})}
+
+
+@inventory_router.post("/tournaments/{tournament_id}/items/{item_id}/bugs",
+                       status_code=status.HTTP_201_CREATED, dependencies=LIVE)
+def tournament_equipment_bug_endpoint(tournament_id: str, item_id: str, payload: CreateBugRequest, request: Request):
+    _scheduled_item_ref(tournament_id, item_id)
+    return create_bug_endpoint(item_id, payload, request)

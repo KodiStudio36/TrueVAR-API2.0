@@ -3,13 +3,25 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import jwt
+from dotenv import load_dotenv
 from fastapi import Request
 
 from infrastructure.firebase_client import init_firestore
 
+# Also loaded here (main.py loads it first) so scripts that import this
+# module directly get .env too.
+load_dotenv()
+
 db = init_firestore()
 
-JWT_SECRET = os.getenv("JWT_SECRET", "super-secret-app-key-change-in-production")
+# No fallback: with a default secret anyone who has read the code could
+# forge a session cookie (club ADMIN roles included). Refuse to start.
+JWT_SECRET = os.getenv("JWT_SECRET", "")
+if len(JWT_SECRET) < 32:
+    raise RuntimeError(
+        "JWT_SECRET is missing or shorter than 32 characters. Set it in the "
+        "environment or .env, e.g.: python -c \"import secrets; print(secrets.token_urlsafe(48))\""
+    )
 JWT_ALGORITHM = "HS256"
 SESSION_COOKIE_NAME = "session"
 EXPIRES_IN = timedelta(days=5)

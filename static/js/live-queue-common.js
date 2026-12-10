@@ -69,6 +69,7 @@ let dragState = null; // { matchId, fromCourtId }
 // categoryCode -> categoryLabel, fetched ONCE from the tournament's own
 // /brackets collection (match docs only carry categoryCode).
 let categoryLabelByCode = {};
+let schemaCategories = []; // [{code, label}] — every category of the tournament (match editor's Category list)
 
 // Statuses of a match/performance that was never run — count as finished
 // for scheduling (never "next up") and for the cut-off ranking.
@@ -109,6 +110,7 @@ async function startLiveQueue(discipline) {
     subscribeAll();
     loadCategoryLabels(); // fire-and-forget — rows show raw codes until labels arrive
     loadAgeCodes();       // fire-and-forget — bulk edit's "entire age division"
+    loadEquipment();      // fire-and-forget — the equipment circles after the toolbar buttons
     if (LQ.init) LQ.init();
 }
 
@@ -123,6 +125,15 @@ async function loadCategoryLabels() {
     } catch (err) {
         console.error("Failed to load category labels", err);
     }
+}
+
+// "SF" → "Semifinal", "R16" → "Round of 16" … (rows and schedule).
+const ROUND_PHASE_NAMES = { F: "Final", SF: "Semifinal", QF: "Quarterfinal", PR: "Preliminary", RR: "Round robin" };
+function roundPhaseText(phase) {
+    if (!phase) return "";
+    if (ROUND_PHASE_NAMES[phase]) return ROUND_PHASE_NAMES[phase];
+    const r = /^R(\d+)$/.exec(phase);
+    return r ? `Round of ${r[1]}` : phase;
 }
 
 function resolveCategoryLabel(code) {
@@ -144,8 +155,14 @@ async function loadAgeCodes() {
         if (!window.TrueVARCategories) return;
         const res = await fetch(`/api/tournaments/${TOURNAMENT_ID}/categories`);
         const dims = TrueVARCategories.dimensionsFor(await res.json(), String(SPORT).toLowerCase(), String(DISCIPLINE).toLowerCase());
-        const codes = [...new Set(TrueVARCategories.flatten(dims).map(c => c.ageCode).filter(Boolean))];
+        const flat = TrueVARCategories.flatten(dims);
+        const codes = [...new Set(flat.map(c => c.ageCode).filter(Boolean))];
         if (codes.length) knownAgeCodes = [...new Set([...codes, ...knownAgeCodes])].sort((a, b) => b.length - a.length);
+        // Readable names for every category of the tournament — also ones
+        // with no pushed bracket (inserted matches). Bracket labels win.
+        schemaCategories = flat.map(c => ({ code: c.code, label: `${c.groupLabel} · ${c.label}` }));
+        schemaCategories.forEach(c => { if (!categoryLabelByCode[c.code]) categoryLabelByCode[c.code] = c.label; });
+        renderCourts();
     } catch (err) {
         console.warn("Category schema not loaded — using the default age codes", err);
     }
@@ -223,10 +240,6 @@ function openBulkEditModal() {
             <button class="lq-modal-close" onclick="closeModal()">&times;</button>
         </div>
         <div class="lq-modal-body">
-            <p class="lq-field-hint" style="margin-bottom:1rem;">
-                Applies to every match currently in the chosen scope. Leave a field blank to leave it
-                unchanged. Useful for fixing a mistake across many matches at once, mid-tournament.
-            </p>
             <div class="lq-form-field">
                 <label style="display:block; font-size:.72rem; font-weight:700; color:var(--lq-muted); text-transform:uppercase; margin-bottom:.3rem;">Apply to</label>
                 <select id="bulk-scope">
@@ -308,6 +321,175 @@ async function applyBulkEdit() {
 }
 
 // ═══════════════════════════════════════════════════════════════════
+// EQUIPMENT — a circle per item scheduled for this tournament (Inventory),
+// after the toolbar buttons; a red dot counts its open bug reports. Click
+// one to change its description or report a bug. API (tournament-scoped):
+// /api/inventory/tournaments/{id}/items… in inventory_router.py.
+// ═══════════════════════════════════════════════════════════════════
+let equipmentItems = [];
+
+function equipmentApi(path) {
+    return `/api/inventory/tournaments/${encodeURIComponent(TOURNAMENT_ID)}/items${path || ""}`;
+}
+
+async function loadEquipment() {
+    try {
+        const res = await fetch(equipmentApi());
+        if (!res.ok) return; // no access → no circles
+        equipmentItems = (await res.json()).items || [];
+    } catch (err) {
+        console.warn("Equipment not loaded", err);
+        equipmentItems = [];
+    }
+    renderEquipmentCircles();
+}
+
+function equipmentInitials(name) {
+    const words = String(name || "?").trim().split(/\s+/).filter(Boolean);
+    return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] || "?").slice(0, 2)).toUpperCase();
+}
+
+function renderEquipmentCircles() {
+    const el = document.getElementById("equipment-circles");
+    if (!el) return;
+    el.innerHTML = equipmentItems.map((it, i) => `
+        <button type="button" class="lq-equip-circle" onclick="openEquipmentModal(${i})"
+            aria-label="${escapeAttr(`${it.name || "Unnamed"} (${it.typeLabel})`)}">
+            ${it.photoUrl
+                ? `<img src="${escapeAttr(it.photoUrl)}" alt="">`
+                : `<span>${escapeHtml(equipmentInitials(it.name))}</span>`}
+            ${it.openBugs ? `<span class="lq-equip-bugs">${it.openBugs}</span>` : ""}
+            <span class="lq-equip-pop" role="tooltip">
+                <span class="lq-equip-pop-inner">
+                    <span class="lq-equip-pop-name">${escapeHtml(it.name || "Unnamed")}</span>
+                    <span class="lq-equip-pop-sub">${escapeHtml(it.typeLabel)}</span>
+                </span>
+            </span>
+        </button>`).join("");
+}
+
+function openEquipmentModal(index) {
+    const it = equipmentItems[index];
+    if (!it) return;
+    const bugs = it.pendingBugs || [];
+    openModal(`
+        <div class="lq-modal-header">
+            <h3>${escapeHtml(it.name)} <span style="color:var(--lq-muted); font-weight:500; font-size:.85rem;">· ${escapeHtml(it.typeLabel)}${it.courtId ? ` · Court ${escapeHtml(it.courtId)}` : ""}</span></h3>
+            <button class="lq-modal-close" onclick="closeModal()">&times;</button>
+        </div>
+        <div class="lq-modal-body">
+            <div class="lq-equip-detail">
+                ${it.photoUrl ? `<img class="lq-equip-photo" src="${escapeAttr(it.photoUrl)}" alt="">` : ""}
+                <div class="lq-detail-grid" style="grid-template-columns: 1fr; flex: 1;">
+                    <label>Description
+                        <textarea id="equip-description" rows="4" class="lq-text-input">${escapeHtml(it.description || "")}</textarea>
+                    </label>
+                    <div><button class="btn btn-ghost btn-sm" id="equip-desc-btn" onclick="saveEquipmentDescription(${index})">Save description</button></div>
+                </div>
+            </div>
+
+            <div class="lq-equip-section">
+                <div class="lq-equip-section-title">Open bugs (${bugs.length})</div>
+                ${bugs.length ? bugs.map(b => `
+                    <div class="lq-equip-bug">
+                        <strong>${escapeHtml(b.title)}</strong>
+                        ${b.details ? `<div>${escapeHtml(b.details)}</div>` : ""}
+                        <span>${escapeHtml(b.createdBy || "")}${b.createdLabel ? " · " + escapeHtml(b.createdLabel) : ""}</span>
+                    </div>`).join("") : `<p class="lq-field-hint">None.</p>`}
+            </div>
+
+            <div class="lq-equip-section">
+                <div class="lq-equip-section-title">Report a bug</div>
+                <div class="lq-detail-grid" style="grid-template-columns: 1fr;">
+                    <label>Title <input type="text" id="equip-bug-title" maxlength="150"></label>
+                    <label>Details <textarea id="equip-bug-details" rows="3" class="lq-text-input"></textarea></label>
+                </div>
+                <div class="lq-modal-actions" style="margin-top:.75rem;">
+                    <button class="btn btn-primary" id="equip-bug-btn" onclick="reportEquipmentBug(${index})">Report Bug</button>
+                    <button class="btn btn-ghost" onclick="closeModal()">Close</button>
+                </div>
+            </div>
+            <div id="equip-error" class="lq-alert-error hidden"></div>
+        </div>
+    `, { wide: true });
+}
+
+async function equipmentRequest(path, method, body) {
+    const res = await fetch(equipmentApi(path), {
+        method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.detail || `Failed (${res.status})`);
+    }
+    return res.json();
+}
+
+function showEquipmentError(err) {
+    const el = document.getElementById("equip-error");
+    if (!el) return;
+    el.textContent = err.message || "Failed — try again.";
+    el.classList.remove("hidden");
+}
+
+async function saveEquipmentDescription(index) {
+    const it = equipmentItems[index];
+    const btn = document.getElementById("equip-desc-btn");
+    btn.disabled = true;
+    try {
+        const data = await equipmentRequest(`/${encodeURIComponent(it.id)}`, "PATCH",
+            { description: document.getElementById("equip-description").value });
+        it.description = data.item.description || "";
+        btn.textContent = "Saved ✓";
+        setTimeout(() => { if (btn.isConnected) btn.textContent = "Save description"; }, 1500);
+    } catch (err) {
+        showEquipmentError(err);
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+async function reportEquipmentBug(index) {
+    const it = equipmentItems[index];
+    const title = document.getElementById("equip-bug-title").value.trim();
+    if (!title) { showEquipmentError(new Error("Give the bug a title.")); return; }
+    const btn = document.getElementById("equip-bug-btn");
+    btn.disabled = true;
+    btn.textContent = "Reporting…";
+    try {
+        await equipmentRequest(`/${encodeURIComponent(it.id)}/bugs`, "POST",
+            { title, details: document.getElementById("equip-bug-details").value });
+        await loadEquipment();
+        const again = equipmentItems.findIndex(x => x.id === it.id);
+        if (again !== -1) openEquipmentModal(again); else closeModal();
+    } catch (err) {
+        showEquipmentError(err);
+        btn.disabled = false;
+        btn.textContent = "Report Bug";
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// REPAIR — the "🔧 Repair" button: bulk edit + bracket sync.
+// ═══════════════════════════════════════════════════════════════════
+function openRepairModal() {
+    openModal(`
+        <div class="lq-modal-header">
+            <h3>Repair</h3>
+            <button class="lq-modal-close" onclick="closeModal()">&times;</button>
+        </div>
+        <div class="lq-modal-body">
+            <div class="lq-stack-actions">
+                <button type="button" class="btn btn-ghost" onclick="openBulkEditModal()">⚙ Bulk Edit Category
+                    <span>Change a setting on every match of a category or age division</span></button>
+                <button type="button" class="btn btn-ghost" onclick="openBracketSyncModal()">🔧 Sync Brackets
+                    <span>Fix brackets that still show athletes replaced in the live queue</span></button>
+            </div>
+        </div>
+    `);
+}
+
+// ═══════════════════════════════════════════════════════════════════
 // COMPUTE RESULTS — the "🏅 Compute Results" button. Delegates to the
 // backend's compute_tournament_results_endpoint, which recomputes every
 // category from scratch on each run and writes tournaments/{id}/results/
@@ -315,28 +497,22 @@ async function applyBulkEdit() {
 // ones). Safe to run repeatedly.
 // ═══════════════════════════════════════════════════════════════════
 
+// Opening it computes straight away (safe to repeat); "Compute Again" reruns.
 function openComputeResultsModal() {
     openModal(`
         <div class="lq-modal-header">
-            <h3>Compute Final Placements</h3>
+            <h3>Results</h3>
             <button class="lq-modal-close" onclick="closeModal()">&times;</button>
         </div>
         <div class="lq-modal-body">
-            <p class="lq-field-hint" style="margin-bottom:1rem;">
-                Recomputes EVERY category from its live matches — also ones computed before, so a
-                replaced or removed athlete, a corrected winner or a reopened final is picked up. Elimination
-                from the bracket, cut-off from the round ranks, round robin from the standings. Placements
-                go onto the roster (public tournament page) and into the category's result (sheets and club
-                standings); old placements that no longer apply are removed. Categories whose final isn't
-                finished get no result — run it again any time.
-            </p>
             <div id="results-compute-output"></div>
             <div class="lq-modal-actions">
-                <button class="btn btn-primary" id="results-compute-btn" onclick="runComputeResults()">Compute Now</button>
+                <button class="btn btn-ghost" id="results-compute-btn" onclick="runComputeResults()">Compute Again</button>
                 <button class="btn btn-ghost" onclick="closeModal()">Close</button>
             </div>
         </div>
-    `);
+    `, { wide: true });
+    runComputeResults();
 }
 
 async function runComputeResults() {
@@ -384,7 +560,7 @@ async function runComputeResults() {
         out.innerHTML = `<div class="lq-alert-error">Failed: ${escapeHtml(err.message)}</div>`;
     } finally {
         btn.disabled = false;
-        btn.textContent = "Compute Now";
+        btn.textContent = "Compute Again";
     }
 }
 
@@ -486,7 +662,16 @@ function fillMissingCutOffRanks(round) {
     });
 }
 
-function reconstructCutOffFromFirestore(bracketDoc) {
+// opts.blank → the sheet as before the competition: first-round
+// performers only (later rounds "to be decided"), no scores or places.
+function blankCutOffMatch(m, first) {
+    const blue = first ? { ...(m.blue || {}) } : { entryId: null, pendingAdvancement: true };
+    delete blue.points; delete blue.finalScore; delete blue.score;
+    return { ...m, blue, status: m.status === "walkover" ? m.status : "scheduled", rank: null, qualified: null, winnerEntryId: null, win: null };
+}
+
+function reconstructCutOffFromFirestore(bracketDoc, opts) {
+    const blank = !!(opts && opts.blank);
     const matches = [];
     matchesById.forEach(m => { if (m.categoryCode === bracketDoc.categoryCode) matches.push(m); });
     if (matches.length === 0) return null;
@@ -500,7 +685,8 @@ function reconstructCutOffFromFirestore(bracketDoc) {
     const rounds = phases.map(p => byPhase[p].slice()
         .sort((a, b) => (a.queuePosition ?? 0) - (b.queuePosition ?? 0) || (a.displayNumber ?? 0) - (b.displayNumber ?? 0))
         .map(m => ({ ...m, matchId: m.id })));
-    rounds.forEach(fillMissingCutOffRanks);
+    if (blank) rounds.forEach((r, ri) => r.forEach((m, i) => { r[i] = blankCutOffMatch(m, ri === 0); }));
+    else rounds.forEach(fillMissingCutOffRanks);
 
     // Saved entries, plus anyone on a live corner the saved list doesn't
     // have (a replaced athlete).
@@ -509,6 +695,7 @@ function reconstructCutOffFromFirestore(bracketDoc) {
     rounds.flat().forEach(m => {
         const b = m.blue;
         if (!b || !b.entryId || known.has(b.entryId)) return;
+        if (blank && !rounds[0].includes(m)) return;
         known.add(b.entryId);
         entries.push({ entryId: b.entryId, athleteIds: b.athleteIds, name: b.name, clubId: b.clubId, clubName: b.clubName, country: b.country });
     });
@@ -524,8 +711,9 @@ function reconstructCutOffFromFirestore(bracketDoc) {
     };
 }
 
-function reconstructBracketFromFirestore(bracketDoc, rostersByAgeCode, resultsByCategory) {
-    if (bracketDoc.system === "cut_off") return reconstructCutOffFromFirestore(bracketDoc);
+function reconstructBracketFromFirestore(bracketDoc, rostersByAgeCode, resultsByCategory, opts) {
+    if (bracketDoc.system === "cut_off") return reconstructCutOffFromFirestore(bracketDoc, opts);
+    const blank = !!(opts && opts.blank);
     const entries = (bracketDoc.entries || []).slice().sort((a, b) => (a.seed ?? 0) - (b.seed ?? 0));
     if (entries.length < 2) return null;
     if (bracketDoc.system && bracketDoc.system !== "single_elimination") return null; // round robin: sheetKinds
@@ -559,6 +747,23 @@ function reconstructBracketFromFirestore(bracketDoc, rostersByAgeCode, resultsBy
             if (now.name) liveNames[now.entryId] = now;
             if (was && was.entryId && was.entryId !== now.entryId) replaced[was.entryId] = now;
         });
+        if (blank) {
+            // Only who was DRAWN into a slot (as it is now, replacements
+            // included) — winners moving up and every result stay off.
+            ["blue", "red"].forEach(side => {
+                const was = m[side], now = live[side];
+                if (was && was.entryId && now && now.entryId) {
+                    const { points, finalScore, score, ...who } = now; // eslint-disable-line no-unused-vars
+                    m[side] = who;
+                }
+            });
+            m.courtId = live.courtId;
+            m.queuePosition = live.queuePosition;
+            m.displayNumber = live.displayNumber;
+            m.roundPhase = live.roundPhase || m.roundPhase;
+            m.poomsae = live.poomsae || null;
+            return;
+        }
         m.status = live.status;
         m.winnerEntryId = live.winnerEntryId || null;
         m.blue = live.blue || m.blue;
@@ -591,8 +796,10 @@ function reconstructBracketFromFirestore(bracketDoc, rostersByAgeCode, resultsBy
     // Classification: the results doc (current athletes, recomputed on
     // every 🏅 Compute Results), else the roster placements (older runs).
     const placements = {};
-    const result = resultsByCategory && resultsByCategory[bracketDoc.categoryCode];
-    if (result && result.placements) {
+    const result = !blank && resultsByCategory && resultsByCategory[bracketDoc.categoryCode];
+    if (blank) {
+        // no classification on a blank sheet
+    } else if (result && result.placements) {
         Object.entries(result.placements).forEach(([entryId, p]) => {
             if (p && p.placement != null) placements[entryId] = p.placement;
         });
@@ -630,7 +837,8 @@ function reconstructBracketFromFirestore(bracketDoc, rostersByAgeCode, resultsBy
     };
 }
 
-async function prepareBracketPdfData() {
+// opts.blank → sheets without results (PDFs for print).
+async function prepareBracketPdfData(opts) {
     const [, , rostersByAgeCode, resultsByCategory] = await Promise.all([
         loadBracketDocsForPdf(),
         BracketSheets.prepareAssets(),
@@ -638,7 +846,7 @@ async function prepareBracketPdfData() {
         loadCategoryResults(),
     ]);
     reconstructedBrackets = Object.values(bracketDocsByCategoryCode)
-        .map(bracketDoc => reconstructBracketFromFirestore(bracketDoc, rostersByAgeCode, resultsByCategory))
+        .map(bracketDoc => reconstructBracketFromFirestore(bracketDoc, rostersByAgeCode, resultsByCategory, opts))
         .filter(Boolean)
         .sort((a, b) => compareCategories(a.categoryCode, a.categoryLabel, b.categoryCode, b.categoryLabel));
 }
@@ -672,11 +880,11 @@ const BRACKET_SHEET_OPTIONS = {
 
 // ── Sheets of every system (call prepareBracketPdfData() first) ─────
 // -> [{kind: "bracket", code, label, bracket} | {kind: <sheetKind>, code, label, …}]
-async function collectSheetItems() {
+async function collectSheetItems(opts) {
     const items = reconstructedBrackets.map(b => ({ kind: "bracket", code: b.categoryCode, label: b.categoryLabel, bracket: b }));
     const seen = new Set(items.map(i => i.code));
     for (const sk of LQ.sheetKinds) {
-        const found = (await sk.collect(bracketDocsByCategoryCode)) || [];
+        const found = (await sk.collect(bracketDocsByCategoryCode, opts || {})) || [];
         found.forEach(i => {
             if (seen.has(i.code)) return;
             seen.add(i.code);
@@ -761,6 +969,10 @@ function createHiddenPrintIframe() {
     return iframe;
 }
 
+// Page orientation is set for the print dialog automatically: every image
+// (sheet) gets its own A4 page turned to match it — landscape when it is
+// wider than tall, else portrait — and HTML pages are A4 portrait (or
+// landscape with opts.landscape). opts.pageSizeMm forces one exact size.
 function printHtmlInFrame(bodyHtml, opts) {
     opts = opts || {};
     const imgSizeCss = opts.pageSizeMm
@@ -768,7 +980,7 @@ function printHtmlInFrame(bodyHtml, opts) {
         : `width: 100%;`;
     const pageSizeCss = opts.pageSizeMm
         ? `size: ${opts.pageSizeMm.width}mm ${opts.pageSizeMm.height}mm;`
-        : (opts.landscape ? "size: landscape;" : "");
+        : `size: A4 ${opts.landscape ? "landscape" : "portrait"};`;
 
     return new Promise((resolve, reject) => {
         const iframe = createHiddenPrintIframe();
@@ -784,7 +996,11 @@ function printHtmlInFrame(bodyHtml, opts) {
                 html, body { margin: 0; padding: 0; }
                 img { ${imgSizeCss} display: block; page-break-after: always; page-break-inside: avoid; }
                 img:last-child { page-break-after: auto; }
-                @page { margin: 0;${pageSizeCss ? " " + pageSizeCss : ""} }
+                @page { margin: 0; ${pageSizeCss} }
+                @page lq-land { size: A4 landscape; margin: 0; }
+                @page lq-port { size: A4 portrait; margin: 0; }
+                img.lq-land { page: lq-land; width: 297mm; height: 209.5mm; object-fit: contain; }
+                img.lq-port { page: lq-port; width: 210mm; height: 296.5mm; object-fit: contain; }
             </style></head><body>${bodyHtml}</body></html>`);
         doc.close();
 
@@ -796,6 +1012,12 @@ function printHtmlInFrame(bodyHtml, opts) {
                 : new Promise(res => { img.onload = res; img.onerror = res; })));
 
         whenReady
+            .then(() => {
+                // Turn each sheet's page to match the sheet.
+                if (!opts.pageSizeMm) images.forEach(img => {
+                    if (img.naturalWidth && img.naturalHeight) img.classList.add(img.naturalWidth > img.naturalHeight ? "lq-land" : "lq-port");
+                });
+            })
             .then(() => new Promise(res => setTimeout(res, 100))) // borders paint late — settle first
             .then(() => {
                 try {
@@ -815,31 +1037,46 @@ function printImageDataUrl(dataUrl) {
     return printHtmlInFrame(`<img src="${dataUrl}">`);
 }
 
+const BLANK = { blank: true };
+
+// "14 March 2026" for the schedule header (venue time zone).
+const TOURNAMENT_DATE_TEXT = (() => {
+    const d = new Date(String(typeof TOURNAMENT_DATE === "undefined" ? "" : TOURNAMENT_DATE).trim().replace(" ", "T"));
+    return isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Bratislava" });
+})();
+
+// "📄 PDFs for print": every category's draw sheet, the club sheets and
+// the schedule — ALWAYS without results (results: 🖨 Print New Results).
 async function openBracketPdfModal() {
     openModal(`
         <div class="lq-modal-header">
-            <h3>Bracket Sheets (PDF)</h3>
+            <h3>PDFs for print</h3>
             <button class="lq-modal-close" onclick="closeModal()">&times;</button>
         </div>
         <div class="lq-modal-body">
-            <p class="lq-field-hint" style="margin-bottom:1rem;">
-                Every category's sheet — the same sheets the bracket builder prints — rebuilt live from
-                what's currently saved. Elimination: every match's corners and result; the Classification
-                box is filled in once 🏅 Compute Results has run. Cut-off: each round's running order with
-                every saved score and place written in. Round robin: every bout and the standings.
-            </p>
             <div id="bracket-pdf-list"><p class="lq-field-hint">Loading brackets…</p></div>
             <div class="lq-modal-actions">
-                <button class="btn btn-primary" id="bracket-pdf-print-all-btn" onclick="printAllBracketsPDF()" disabled>🖨 Print All</button>
-                <button class="btn btn-ghost" id="bracket-pdf-download-btn" onclick="downloadAllBracketsPDF()" disabled>⬇ Download PDF</button>
-                <button class="btn btn-ghost" onclick="closeModal()">Close</button>
+                <button class="btn btn-primary" id="bracket-pdf-print-all-btn" onclick="printAllBracketsPDF()" disabled>🖨 Print All Brackets</button>
+                <button class="btn btn-ghost" id="bracket-pdf-download-btn" onclick="downloadAllBracketsPDF()" disabled>⬇ Download Brackets</button>
+            </div>
+            <div class="lq-print-extra">
+                <div class="lq-print-extra-row">
+                    <span>👥 Club Sheets</span>
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="printLiveClubSheets(this)">🖨 Print</button>
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="downloadLiveClubSheets(this)">⬇ PDF</button>
+                </div>
+                <div class="lq-print-extra-row">
+                    <span>🗓 Schedule</span>
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="printLiveSchedule(this)">🖨 Print</button>
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="downloadLiveSchedule(this)">⬇ PDF</button>
+                </div>
             </div>
         </div>
-    `);
+    `, { wide: true });
 
     try {
-        await prepareBracketPdfData();
-        sheetItems = await collectSheetItems();
+        await prepareBracketPdfData(BLANK);
+        sheetItems = await collectSheetItems(BLANK);
     } catch (err) {
         console.error("Failed to build sheets", err);
         sheetItems = [];
@@ -858,10 +1095,10 @@ async function openBracketPdfModal() {
 
     document.getElementById("bracket-pdf-print-all-btn").disabled = false;
     document.getElementById("bracket-pdf-download-btn").disabled = false;
-    listEl.innerHTML = sheetItems.map((item, i) => {
+    listEl.innerHTML = `<div class="lq-pdf-list">${sheetItems.map((item, i) => {
         const missing = item.kind === "bracket" && item.bracket.rounds.some(r => r.some(m => m.notInDatabase));
         return `
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:.5rem; padding:.4rem 0; border-bottom:1px solid var(--lq-border); font-size:.85rem;">
+            <div class="lq-pdf-row">
                 <span>${escapeHtml(item.label)}
                     <span style="color:var(--lq-muted); font-size:.75rem;"> · ${escapeHtml(sheetKindTitle(item))}</span>
                     ${missing ? ` <span style="color:var(--lq-amber);">· some matches missing from DB</span>` : ""}</span>
@@ -871,7 +1108,7 @@ async function openBracketPdfModal() {
                 </span>
             </div>
         `;
-    }).join("");
+    }).join("")}</div>`;
 }
 
 function printSheetItemAt(index, btnEl) {
@@ -972,13 +1209,131 @@ function roundRobinBracketsForClubSheets() {
         });
 }
 
+async function blankClubSheetBrackets() {
+    await prepareBracketPdfData(BLANK);
+    const brackets = [...reconstructedBrackets, ...roundRobinBracketsForClubSheets()]
+        .sort((a, b) => compareCategories(a.categoryCode, a.categoryLabel, b.categoryCode, b.categoryLabel));
+    if (brackets.length === 0) throw new Error("No pushed brackets for this tournament yet.");
+    return brackets;
+}
+
 function downloadLiveClubSheets(btnEl) {
     return runWithButton(btnEl, "Building…", async () => {
-        await prepareBracketPdfData();
-        const brackets = [...reconstructedBrackets, ...roundRobinBracketsForClubSheets()]
-            .sort((a, b) => compareCategories(a.categoryCode, a.categoryLabel, b.categoryCode, b.categoryLabel));
-        if (brackets.length === 0) throw new Error("No pushed brackets for this tournament yet.");
-        await BracketSheets.downloadClubSheets(brackets, `${tournamentFileBase()}_club_sheets.pdf`, BRACKET_SHEET_OPTIONS);
+        await BracketSheets.downloadClubSheets(await blankClubSheetBrackets(), `${tournamentFileBase()}_club_sheets.pdf`, BRACKET_SHEET_OPTIONS);
+    });
+}
+
+function printLiveClubSheets(btnEl) {
+    return runWithButton(btnEl, "Printing…", async () => {
+        const doc = await BracketSheets.buildClubSheetsPdf(await blankClubSheetBrackets(), BRACKET_SHEET_OPTIONS);
+        await BracketSheets.stampLogo(doc, { margin: 14 });
+        await printPdfDoc(doc);
+    });
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// SCHEDULE — every court's running order as it is now, one court per
+// page (BracketSheets.buildSchedulePdf, the bracket builder's layout).
+// Without results: later rounds show "101 Winner" / "TBD", never who won.
+// ═══════════════════════════════════════════════════════════════════
+const ELIM_PHASE_LABELS = { F: "Final", SF: "Semifinals", QF: "Quarterfinals" };
+const CUT_OFF_PHASE_LABELS = { PR: "Preliminary Round", SF: "Semi-Final", F: "Final" };
+
+function scheduleRoundLabel(m) {
+    const doc = bracketDocsByCategoryCode[m.categoryCode] || {};
+    const phase = m.roundPhase || "";
+    if (doc.system === "round_robin") return "Round robin";
+    if (doc.system === "cut_off") return CUT_OFF_PHASE_LABELS[phase] || phase;
+    if (ELIM_PHASE_LABELS[phase]) return ELIM_PHASE_LABELS[phase];
+    const r = /^R(\d+)$/.exec(phase);
+    if (r) return `Round of ${r[1]}`;
+    return m.bracketRound != null ? `Round ${m.bracketRound}` : phase;
+}
+
+// treeMatches: matchId -> match of the rebuilt (blank) brackets, which
+// carry the live match numbers — "103 Winner" even where the tree's ids
+// differ from the live docs'.
+function scheduleCornerText(c, treeMatches) {
+    if (!c) return "BYE";
+    if (c.entryId && c.name) return c.country ? `${c.name} (${c.country})` : c.name;
+    if (c.source && c.source.matchId) {
+        const feeder = (treeMatches && treeMatches.get(c.source.matchId)) || matchesById.get(c.source.matchId);
+        return feeder && feeder.displayNumber != null ? `${BRACKET_SHEET_OPTIONS.formatNumber(feeder)} Winner` : "TBD";
+    }
+    if (c.pendingAdvancement) return "TBD";
+    return c.entryId ? "TBD" : "BYE";
+}
+
+async function liveScheduleSections() {
+    await prepareBracketPdfData(BLANK);
+    // The blank sheet's version of each match: who was drawn, no winners.
+    const blankOf = new Map();
+    const treeMatches = new Map();
+    reconstructedBrackets.forEach(b => b.rounds.forEach(round => round.forEach(m => {
+        if (m.matchId) treeMatches.set(m.matchId, m);
+        if (b.system === "cut_off") blankOf.set(m.id || m.matchId, m);
+        else blankOf.set(`${b.categoryCode}|${m.round}_${m.matchNumber}`, m);
+    })));
+    const byCourt = groupByCourtSorted();
+    return Object.keys(byCourt)
+        .filter(id => id !== "unassigned")
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+        .map(courtId => ({
+            label: /^\d+$/.test(courtId) ? `Court ${courtId}` : courtId,
+            rows: byCourt[courtId].filter(m => m.status !== "walkover").map(live => {
+                const m = blankOf.get(`${live.categoryCode}|${live.bracketRound}_${live.bracketMatchNumber}`) || blankOf.get(live.id) || live;
+                const corners = formatOf(live).solo || !m.red ? [m.blue] : [m.blue, m.red];
+                const clubs = corners.map(c => (c && c.entryId && c.clubName) || "").filter(Boolean);
+                return {
+                    no: BRACKET_SHEET_OPTIONS.formatNumber(live),
+                    category: resolveCategoryLabel(live.categoryCode),
+                    round: scheduleRoundLabel(live),
+                    performer: corners.map(c => scheduleCornerText(c, treeMatches)).join("  vs  "),
+                    club: [...new Set(clubs)].join(" / "),
+                    poomsae: (live.poomsae || []).map(p => (p && typeof p === "object" ? (p.name || p.key) : p)).filter(Boolean).join(" + "),
+                };
+            }),
+        }));
+}
+
+async function buildLiveSchedulePdf() {
+    return BracketSheets.buildSchedulePdf({
+        title: TOURNAMENT_TITLE,
+        dateLine: [TOURNAMENT_DATE_TEXT, TOURNAMENT_LOCATION].filter(Boolean).join(" · "),
+        unit: IS_POOMSAE ? "performance" : "match",
+        sections: await liveScheduleSections(),
+    });
+}
+
+function downloadLiveSchedule(btnEl) {
+    return runWithButton(btnEl, "Building…", async () => {
+        (await buildLiveSchedulePdf()).save(`${tournamentFileBase()}_schedule.pdf`);
+    });
+}
+
+function printLiveSchedule(btnEl) {
+    return runWithButton(btnEl, "Printing…", async () => printPdfDoc(await buildLiveSchedulePdf()));
+}
+
+// Prints a jsPDF doc through a hidden iframe (the browser's PDF viewer);
+// opens it in a new tab when the browser won't print it from a frame.
+function printPdfDoc(doc) {
+    const url = URL.createObjectURL(doc.output("blob"));
+    return new Promise(resolve => {
+        const iframe = createHiddenPrintIframe();
+        iframe.onload = () => {
+            setTimeout(() => {
+                try {
+                    iframe.contentWindow.focus();
+                    iframe.contentWindow.print();
+                } catch (err) {
+                    window.open(url, "_blank");
+                }
+                resolve();
+                setTimeout(() => { iframe.remove(); URL.revokeObjectURL(url); }, 60000);
+            }, 300);
+        };
+        iframe.src = url;
     });
 }
 
@@ -1216,11 +1571,6 @@ function openClubStandingsModal() {
             <button class="lq-modal-close" onclick="closeModal()">&times;</button>
         </div>
         <div class="lq-modal-body">
-            <p class="lq-field-hint" style="margin-bottom:1rem;">
-                Ranks every club by a weighted score: 1st/2nd/3rd-place finishes (from 🏅 Compute Results)${showWon ? ", won matches" : ""}
-                and athletes who were alone in their category, each worth the points you set below. An athlete alone
-                in a category gets only the "alone" points, not 1st-place points. Ties share the same place.
-            </p>
             <div class="lq-detail-grid">
                 <label>Points per 1st <input type="number" id="cs-pts-first" value="7" step="any"></label>
                 <label>Points per 2nd <input type="number" id="cs-pts-second" value="3" step="any"></label>
@@ -1908,7 +2258,7 @@ function buildRow(m, isNext, conflictReason) {
         <span class="lq-row-number">#${escapeHtml(String(m.displayNumber ?? "—"))}</span>
         <div class="lq-row-main">
             <div class="lq-row-corners">${corners}</div>
-            <div class="lq-row-meta">${escapeHtml(resolveCategoryLabel(m.categoryCode))}${m.roundPhase ? " · " + escapeHtml(m.roundPhase) : ""}${m.isRanked === false ? ' · <span class="lq-unranked-flag">Unranked</span>' : ""}</div>
+            <div class="lq-row-meta">${escapeHtml(resolveCategoryLabel(m.categoryCode))}${m.roundPhase ? " · " + escapeHtml(roundPhaseText(m.roundPhase)) : ""}${m.isRanked === false ? ' · <span class="lq-unranked-flag">Unranked</span>' : ""}</div>
             ${extra ? `<div class="lq-row-badges">${extra}</div>` : ""}
         </div>
         ${isNext ? '<span class="lq-next-badge">NEXT</span>' : ""}
@@ -1969,8 +2319,11 @@ function onColumnDragLeave(event, column) {
 }
 
 // ── Generic modal ─────────────────────────────────────────────────────
-function openModal(innerHtml) {
-    document.getElementById("modal-panel").innerHTML = innerHtml;
+// opts.wide → a wider panel (lists with buttons on one line).
+function openModal(innerHtml, opts) {
+    const panel = document.getElementById("modal-panel");
+    panel.classList.toggle("lq-modal--wide", !!(opts && opts.wide));
+    panel.innerHTML = innerHtml;
     document.getElementById("modal-overlay").classList.remove("hidden");
 }
 function closeModal() {
@@ -2103,13 +2456,24 @@ function openDetailModal(matchId) {
         `;
     };
 
-    const blueEntryId = m.blue?.entryId || "";
-    const redEntryId = m.red?.entryId || "";
-    const winnerOptionsHtml = `
-        <option value="" ${!m.winnerEntryId ? "selected" : ""}>— none —</option>
-        ${blueEntryId ? `<option value="${escapeAttr(blueEntryId)}" ${m.winnerEntryId === blueEntryId ? "selected" : ""}>${escapeHtml(participantLabel(m.blue))} (Blue)</option>` : ""}
-        ${redEntryId ? `<option value="${escapeAttr(redEntryId)}" ${m.winnerEntryId === redEntryId ? "selected" : ""}>${escapeHtml(participantLabel(m.red))} (Red)</option>` : ""}
-    `;
+    // Category list: every category of the tournament, by name.
+    const catLabels = new Map();
+    schemaCategories.forEach(c => catLabels.set(c.code, resolveCategoryLabel(c.code)));
+    matchesById.forEach(x => { if (x.categoryCode) catLabels.set(x.categoryCode, resolveCategoryLabel(x.categoryCode)); });
+    if (m.categoryCode) catLabels.set(m.categoryCode, resolveCategoryLabel(m.categoryCode));
+    const categoryOptionsHtml = (m.categoryCode ? "" : `<option value="" selected>—</option>`) + [...catLabels.entries()]
+        .sort((a, b) => a[1].localeCompare(b[1]))
+        .map(([code, label]) => `<option value="${escapeAttr(code)}" ${code === m.categoryCode ? "selected" : ""}>${escapeHtml(label)}</option>`)
+        .join("");
+
+    // Courts that exist on this page (+ the current one).
+    const courtIds = new Set();
+    matchesById.forEach(x => { if (x.courtId) courtIds.add(x.courtId); });
+    if (m.courtId) courtIds.add(m.courtId);
+    const courtOptionsHtml = (m.courtId ? "" : `<option value="" selected>—</option>`) + [...courtIds]
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+        .map(id => `<option value="${escapeAttr(id)}" ${id === m.courtId ? "selected" : ""}>${escapeHtml(/^\d+$/.test(id) ? `Court ${id}` : id)}</option>`)
+        .join("");
 
     // Keep an unusual current phase (e.g. "EXH") selectable.
     const currentPhase = m.roundPhase || "";
@@ -2117,7 +2481,7 @@ function openDetailModal(matchId) {
         ? `<option value="${escapeAttr(currentPhase)}" selected>${escapeHtml(currentPhase)} (current)</option>`
         : "";
     const roundPhaseOptionsHtml = extraPhaseOption + fmt.roundPhases.map(p =>
-        `<option value="${p}" ${currentPhase === p ? "selected" : ""}>${p}</option>`
+        `<option value="${p}" ${currentPhase === p ? "selected" : ""}>${escapeHtml(roundPhaseText(p))}</option>`
     ).join("");
 
     const statusKnown = fmt.statusOptions.some(([v]) => v === m.status);
@@ -2132,39 +2496,32 @@ function openDetailModal(matchId) {
             <button class="lq-modal-close" onclick="closeModal()">&times;</button>
         </div>
         <div class="lq-modal-body">
-            <div class="lq-detail-corners">
+            <div class="lq-detail-corners ${fmt.solo ? "" : "lq-detail-corners--two"}">
                 ${cornerFieldsHtml(m.blue, "blue")}
                 ${fmt.solo ? "" : cornerFieldsHtml(m.red, "red")}
             </div>
 
-            <div class="lq-detail-grid">
-                <label class="lq-span-2">Category Code
-                    <input type="text" id="edit-categoryCode" value="${escapeAttr(m.categoryCode || "")}">
+            <div class="lq-detail-grid lq-detail-grid--wide">
+                <label class="lq-span-2">Category
+                    <select id="edit-categoryCode">${categoryOptionsHtml}</select>
                 </label>
                 <label>Court
-                    <input type="text" id="edit-courtId" value="${escapeAttr(m.courtId || "")}">
+                    <select id="edit-courtId">${courtOptionsHtml}</select>
                 </label>
                 <label>Status
                     <select id="edit-status">${statusOptionsHtml}</select>
                 </label>
-                <label>Queue Position
-                    <input type="number" step="any" id="edit-queuePosition" value="${m.queuePosition ?? ""}">
+                <label>Round
+                    <select id="edit-roundPhase">${roundPhaseOptionsHtml}</select>
                 </label>
                 <label>Display Number
                     <input type="number" step="any" id="edit-displayNumber" value="${m.displayNumber ?? ""}">
                 </label>
-                <div class="lq-field-hint lq-span-2">
-                    Court/position here is a raw override — it won't recompute neighbours the way drag-and-drop
-                    does. Prefer dragging the match when just reordering.
-                </div>
-                <label>Round Phase
-                    <select id="edit-roundPhase">${roundPhaseOptionsHtml}</select>
+                <label>Queue Position
+                    <input type="text" value="${escapeAttr(String(m.queuePosition ?? "—"))}" disabled>
                 </label>
-                ${fmt.solo ? "<label>&nbsp;</label>" : `<label>Winner
-                    <select id="edit-winnerEntryId">${winnerOptionsHtml}</select>
-                </label>`}
                 ${fmt.detailFieldsHtml(m)}
-                <label class="lq-checkbox-label lq-span-2">
+                <label class="lq-checkbox-label lq-span-all">
                     <input type="checkbox" id="edit-isRanked" ${m.isRanked !== false ? "checked" : ""}>
                     Ranked / official (counts toward standings)
                 </label>
@@ -2186,7 +2543,7 @@ function openDetailModal(matchId) {
                 ${deleteMatchButtonHtml(matchId)}
             </div>
         </div>
-    `);
+    `, { wide: true });
 
     wireCornerSearch("blue", m.blue);
     if (!fmt.solo) wireCornerSearch("red", m.red);
@@ -2260,16 +2617,11 @@ async function saveMatchEdits(matchId) {
     const errEl = document.getElementById("detail-error");
     errEl.classList.add("hidden");
 
+    // The winner is set in the result view (opens after saving a decided
+    // status without one); here it's only cleared when the match is reset.
     const status = document.getElementById("edit-status").value;
-    const winnerSelect = document.getElementById("edit-winnerEntryId");
-    let winnerEntryId = winnerSelect ? (winnerSelect.value || null) : null;
-
-    if (!fmt.solo && fmt.winnerStatuses.includes(status) && !winnerEntryId) {
-        errEl.textContent = "Completed / walkover matches need a winner selected.";
-        errEl.classList.remove("hidden");
-        return;
-    }
-    if (status === "pending" || status === "ready") winnerEntryId = null; // a reset match has no winner
+    const needsWinner = !fmt.solo && fmt.winnerStatuses.includes(status) && !m.winnerEntryId;
+    const winnerEntryId = status === "pending" || status === "ready" ? null : (m.winnerEntryId || null);
 
     const textOrEmpty = (id) => document.getElementById(id).value.trim();
     const numOrNull = (id) => {
@@ -2287,8 +2639,7 @@ async function saveMatchEdits(matchId) {
         isRanked: document.getElementById("edit-isRanked").checked,
         ...fmt.detailUpdates(m),
     };
-    if (!fmt.solo) updates.winnerEntryId = winnerEntryId;
-    const qp = numOrNull("edit-queuePosition"); if (qp !== null) updates.queuePosition = qp;
+    if (!fmt.solo && (status === "pending" || status === "ready")) updates.winnerEntryId = null; // a reset match has no winner
     const dn = numOrNull("edit-displayNumber"); if (dn !== null) updates.displayNumber = dn;
 
     // A corner is only written when a replacement athlete was picked.
@@ -2310,7 +2661,7 @@ async function saveMatchEdits(matchId) {
 
     try {
         const batch = fsDb.batch();
-        if (!fmt.solo) propagateWinnerChangeIfNeeded(m, winnerEntryId, batch);
+        if (!fmt.solo && winnerEntryId !== (m.winnerEntryId || null)) propagateWinnerChangeIfNeeded(m, winnerEntryId, batch);
         // A replaced athlete is replaced everywhere: the bracket doc's entries
         // and every other match of this category (live-queue-bracket-sync.js).
         const syncNotes = Object.keys(replacedNow).length
@@ -2331,6 +2682,11 @@ async function saveMatchEdits(matchId) {
         await batch.commit();
         closeModal();
         if (syncNotes.length) alert("Saved, but check the bracket:\n\n" + syncNotes.join("\n"));
+        // Decided without a winner yet → straight to the result view to pick one.
+        if (needsWinner && fmt.openResult) {
+            matchesById.set(matchId, { ...m, ...updates });
+            fmt.openResult(matchId);
+        }
     } catch (err) {
         console.error("Save failed", err);
         errEl.textContent = "Save failed: " + err.message;

@@ -3,10 +3,10 @@
 {% block content %}
 
 <a href="/dashboard/inventory" class="text-link inv-back">← Inventory</a>
-<p id="item-message" class="ops-message" role="status" hidden></p>
 
 <section class="item-head" data-id="{{ item.id }}" data-name="{{ item.name }}"
-    data-is-case="{{ 'true' if item.isCase else 'false' }}">
+    data-is-case="{{ 'true' if item.isCase else 'false' }}"
+    data-is-lite="{{ 'true' if item.isLite else 'false' }}">
     <div class="item-photo">
         {% if item.photoUrl %}
         <img src="{{ item.photoUrl }}" alt="{{ item.name }}" referrerpolicy="no-referrer"
@@ -34,7 +34,7 @@
         <p class="item-description is-empty">No description yet.</p>
         {% endif %}
 
-        {% if item.isCase %}
+        {% if item.isLicensed %}
         <dl class="item-facts">
             <div>
                 <dt>Licence key</dt>
@@ -43,14 +43,14 @@
                 </dd>
             </div>
             <div>
-                <dt>Booted into</dt>
+                <dt>{{ "Opened in" if item.isLite else "Booted into" }}</dt>
                 <dd>
                     {% if item.tournamentId and not item.tournamentMissing %}
                     <span class="inv-dot is-on"></span>
                     <a href="/dashboard/tournaments/{{ item.tournamentId }}">{{ item.tournamentTitle }}</a>{% if
                     item.courtId %} · Court {{ item.courtId }}{% endif %}
-                    {% if item.chosenLabel %}<span class="item-chosen">chosen on the case {{ item.chosenLabel
-                        }}</span>{% endif %}
+                    {% if item.chosenLabel %}<span class="item-chosen">chosen {{ "in the app" if item.isLite else
+                        "on the case" }} {{ item.chosenLabel }}</span>{% endif %}
                     {% elif item.tournamentId %}
                     <span class="inv-dot is-warn"></span> A deleted tournament — clears at next boot
                     {% else %}
@@ -82,7 +82,8 @@
 <p class="sched-hint">
     Add items to a tournament from the tournament's page (Equipment card).
     {% if item.isCase %}On power-on the case opens the tournament scheduled for that day — unless a different
-    one was already chosen on the case that day.{% endif %}
+    one was already chosen on the case that day.{% elif item.isLite %}TrueVAR Lite opens only a tournament it is
+    added to here (today's, or the one upcoming).{% endif %}
 </p>
 {% if item.upcoming %}
 <ul class="sched-list">{% for t in item.upcoming %}{{ schedule_row(t) }}{% endfor %}</ul>
@@ -187,11 +188,8 @@
         const ITEM_ID = head.dataset.id;
         const API = `/api/inventory/${encodeURIComponent(ITEM_ID)}`;
 
-        const msg = document.getElementById("item-message");
         function show(text, isError) {
-            msg.textContent = text;
-            msg.classList.toggle("is-error", !!isError);
-            msg.hidden = false;
+            dashToast(text, { error: isError, id: "page" }); // floating toast, dashboard/base.html
         }
         const params = new URLSearchParams(location.search);
         if (params.get("msg")) {
@@ -231,6 +229,8 @@
             const name = head.dataset.name;
             const warn = head.dataset.isCase === "true"
                 ? `Delete the case "${name}" and its bug reports? Its licence key stops working — the case boots offline from its next start.`
+                : head.dataset.isLite === "true"
+                ? `Delete the TrueVAR Lite licence "${name}"? It stops working — TrueVAR Lite asks for a licence at its next connect.`
                 : `Delete "${name}" and its bug reports?`;
             if (!confirm(warn)) return;
             try {

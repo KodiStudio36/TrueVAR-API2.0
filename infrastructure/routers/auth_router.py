@@ -10,6 +10,7 @@ from firebase_admin import auth, firestore
 
 from adapters.database.firebase_tournament_repository import FirebaseTournamentRepository
 from infrastructure.firebase_client import init_firestore
+from infrastructure.captcha import turnstile_site_key
 from infrastructure.auth_common import EXPIRES_IN, SESSION_COOKIE_NAME, create_session_jwt, get_admin_club_id, get_current_user, get_user_roles
 from infrastructure.routers.operator_auth import register_template_globals
 from usecases.tournament_usecase import GetAllTournamentsUseCase, GetTournamentUseCase
@@ -234,19 +235,10 @@ async def logout(response: Response):
 
 # ── PAGES ─────────────────────────────────────────────────────────────────────
 
-def _all_tournaments(tournament_repo, status: str, page_size: int = 100, cap: int = 2000) -> list:
-    """Every public tournament with this status, page by page.
-    getTournamentsPaginated returns them in the repo's own order (oldest
-    first), so a single small page would cut off the NEWEST ones."""
-    out = []
-    while len(out) < cap:
-        page = tournament_repo.getTournamentsPaginated(
-            status=status, limit=page_size, offset=len(out), isExternalPublic=True
-        )
-        out.extend(page)
-        if len(page) < page_size:
-            break
-    return out
+def _all_tournaments(tournament_repo, status: str) -> list:
+    """Every public tournament with this status (oldest first), in one
+    streamed query."""
+    return tournament_repo.getTournamentsByStatus(status=status, isExternalPublic=True)
 
 
 def _by_date_desc(tournaments: list) -> list:
@@ -338,6 +330,7 @@ async def tournament_detail_page(
 async def request_tournament_page(request: Request, user: Optional[dict] = Depends(get_current_user)):
     return templates.TemplateResponse(request, "request_tournament.html", {
         "request": request,
+        "turnstile_site_key": turnstile_site_key(),
         "user": user,          # base.html likely reads `user` like your other pages
         "current_user": user,
     })

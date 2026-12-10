@@ -4,7 +4,6 @@ semi-final / final draw. All logic lives in /static/js/poomsae-draw.js
 (never inline JS in a template: editors reformat it as HTML text). #}
 {% block content %}
 
-<div id="flash" class="flash-banner hidden"></div>
 
 <div class="pd-wrapper">
 
@@ -29,13 +28,6 @@ semi-final / final draw. All logic lives in /static/js/poomsae-draw.js
         <button type="button" class="btn btn-primary btn-sm" id="drawBtn" onclick="generateDraw()">Draw poomsae</button>
     </div>
 
-    <p class="text-muted pd-hint">
-        1) Check the poomsae pools — defaults follow the national rules (Category B and Category A by age).
-        2) Check which pool every age &amp; rank group uses. 3) Draw — every category gets one poomsae for round 1
-        (20+ competitors), one for the semi-final (9–19) and two for the final (1–8), all different. The draw is done
-        on the server and saved with the tournament.
-    </p>
-
     {# ── POOLS ─────────────────────────────────────────────────────────── #}
     <div class="card-panel pd-card">
         <div class="pd-card-header">
@@ -55,13 +47,7 @@ semi-final / final draw. All logic lives in /static/js/poomsae-draw.js
     {# ── ASSIGNMENTS ───────────────────────────────────────────────────── #}
     <div class="card-panel pd-card">
         <div class="pd-card-header">
-            <div>
-                <h2 class="pd-card-title">Pool per age &amp; rank</h2>
-                <p class="text-muted pd-card-sub">Applies to every entry type (individual, pairs, teams) of that age and
-                    rank.
-                    Rows marked <span class="pd-guess-tag">check</span> were guessed — no rule matched them exactly.
-                    Tick <strong>Exclude</strong> to skip every category of a group by default.</p>
-            </div>
+            <h2 class="pd-card-title">Pool per age &amp; rank</h2>
             <div class="pd-card-actions">
                 <select id="bulkPoolSelect"></select>
                 <button type="button" class="btn btn-ghost btn-sm" onclick="assignAll()">Set all</button>
@@ -77,10 +63,6 @@ semi-final / final draw. All logic lives in /static/js/poomsae-draw.js
                 <h2 class="pd-card-title">Draw</h2>
                 <p class="text-muted pd-card-sub" id="drawMeta">Not drawn yet.</p>
             </div>
-            <p class="text-muted pd-card-sub" style="max-width:420px; text-align:right;">
-                Every category is drawn, with or without entries. Freestyle and para are skipped by default —
-                switch any row between <strong>Draw</strong> and <strong>Skip</strong>.
-            </p>
         </div>
         <div class="pd-table-wrap">
             <table class="pd-table">
@@ -102,8 +84,8 @@ semi-final / final draw. All logic lives in /static/js/poomsae-draw.js
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<script src="/static/js/category-schema.js"></script>
-<script src="/static/js/bracket-sheets.js"></script>
+<script src="/static/js/category-schema.js?v={{ static_v }}"></script>
+<script src="/static/js/bracket-sheets.js?v={{ static_v }}"></script>
 <script>
     const TOURNAMENT_ID = {{ tournament.id | string | tojson }};
     const TOURNAMENT_TITLE = {{ tournament.title | default ('', true) | string | tojson }};
@@ -112,7 +94,7 @@ semi-final / final draw. All logic lives in /static/js/poomsae-draw.js
     const TOURNAMENT_DATE = {{ (tournament.dateTime.strftime('%d %b %Y') if tournament.dateTime else '') | tojson }};
     const TOURNAMENT_LOCATION = {{ tournament.location | default ('', true) | string | tojson }};
 </script>
-<script src="/static/js/poomsae-draw.js"></script>
+<script src="/static/js/poomsae-draw.js?v={{ static_v }}"></script>
 
 <style>
     :root {
@@ -215,19 +197,6 @@ semi-final / final draw. All logic lives in /static/js/poomsae-draw.js
         padding: .35rem .8rem;
     }
 
-    .flash-banner {
-        padding: .75rem 1rem;
-        border-radius: 8px;
-        background: var(--green-bg);
-        color: var(--green);
-        font-size: .9rem;
-        margin-bottom: 1rem;
-    }
-
-    .flash-banner--error {
-        background: #fef2f2;
-        color: #b91c1c;
-    }
 
     .pd-wrapper {
         display: flex;
@@ -247,6 +216,14 @@ semi-final / final draw. All logic lives in /static/js/poomsae-draw.js
     .pd-topbar-title {
         flex: 1;
         min-width: 220px;
+    }
+
+    .pd-pick {
+        font-size: .8rem;
+        padding: .15rem .25rem;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        margin-right: .25rem;
     }
 
     .pd-hint {

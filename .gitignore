@@ -2,3 +2,6 @@
 .env
 google_creds.json
 *__pycache__
+
+# Installers for /dashboard/downloads (too big for git; copy to the server by hand)
+downloads/

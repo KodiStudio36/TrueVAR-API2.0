@@ -26,9 +26,11 @@ In main.py:
 import base64
 import json
 import os
+import secrets
 from typing import Optional, List
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
@@ -37,6 +39,9 @@ from adapters.database.firebase_tournament_repository import FirebaseTournamentR
 from domain.entities import StreamKey
 from domain.ports.tournament_port import TournamentPort
 from infrastructure.firebase_client import init_firestore
+from infrastructure.routers.operator_auth import (
+    OperatorForbiddenError, operator_has_permission, require_operator,
+)
 from services.youtube_service import YouTubeService, build_auth_url, exchange_code_for_tokens
 from usecases.youtube_usecase import (
     AddStreamKeyUseCase,
@@ -49,6 +54,21 @@ from typing import List, Optional
 from usecases.youtube_usecase import ThumbnailData
 
 router = APIRouter()
+
+# Every route here except the two court-device ones (stream-position /
+# stream-sync, which check X-Internal-Secret) is for operators only.
+#   broadcasts:manage  — connect/disconnect YouTube, schedule, list broadcasts
+#                        (TCO/TOO on their tournaments, TOS everywhere)
+#   stream_keys:manage — the RTMP stream keys themselves (TOS only)
+BROADCASTS = [Depends(require_operator("broadcasts:manage"))]
+STREAM_KEYS = [Depends(require_operator("stream_keys:manage"))]
+
+# OAuth `state` = base64(json{tournament_id, nonce}); the nonce is also put
+# in this short-lived cookie and must match on the callback, so a callback
+# the operator didn't start themselves (someone else's Google code) is
+# refused instead of replacing the channel credentials.
+OAUTH_STATE_COOKIE = "yt_oauth_state"
+OAUTH_STATE_MAX_AGE = 600  # seconds to finish Google's consent screen
 
 # Resolved once at module load; safe for single-process servers.
 REDIRECT_URI: str = os.getenv(
@@ -74,20 +94,47 @@ def get_tournament_repo(db=Depends(_db)) -> FirebaseTournamentRepository:
 # OAuth endpoints
 # ══════════════════════════════════════════════════════════════════════════════
 
-@router.get("/youtube/auth", tags=["YouTube OAuth"])
-async def youtube_auth(tournament_id: str = Query(..., description="Tournament to return to after auth")):
+def _require_tournament_broadcasts(request: Request, tournament_id: str) -> None:
+    """The tournament here is a query param / inside `state`, not a path
+    param, so require_operator can't scope TCO/TOO to it by itself."""
+    operator = getattr(request.state, "operator", None)
+    if not operator or not operator_has_permission(operator, "broadcasts:manage", tournament_id):
+        raise OperatorForbiddenError("You can't manage broadcasts for this tournament.")
+
+
+def _encode_state(data: dict) -> str:
+    return base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("=")
+
+
+def _decode_state(state: str) -> dict:
+    padding = -len(state) % 4
+    return json.loads(base64.urlsafe_b64decode(state + "=" * padding).decode())
+
+
+@router.get("/youtube/auth", tags=["YouTube OAuth"], dependencies=BROADCASTS)
+async def youtube_auth(
+    request: Request,
+    tournament_id: str = Query(..., description="Tournament to return to after auth"),
+):
     """
     Redirect the browser to Google's OAuth consent screen.
-    The tournament_id is embedded in the state so we know where to return.
+    The tournament_id and a one-time nonce travel in `state`; the nonce is
+    also set as a cookie and checked in the callback.
     """
-    state_payload = json.dumps({"tournament_id": tournament_id})
-    # URL-safe base64, no padding (we add it back in the callback)
-    state = base64.urlsafe_b64encode(state_payload.encode()).decode().rstrip("=")
-    return RedirectResponse(build_auth_url(REDIRECT_URI, state))
+    _require_tournament_broadcasts(request, tournament_id)
+    nonce = secrets.token_urlsafe(32)
+    state = _encode_state({"tournament_id": tournament_id, "nonce": nonce})
+    res = RedirectResponse(build_auth_url(REDIRECT_URI, state))
+    res.set_cookie(
+        OAUTH_STATE_COOKIE, nonce, max_age=OAUTH_STATE_MAX_AGE, path="/youtube",
+        httponly=True, secure=REDIRECT_URI.startswith("https://"), samesite="lax",
+    )
+    return res
 
 
-@router.get("/youtube/callback", tags=["YouTube OAuth"])
+@router.get("/youtube/callback", tags=["YouTube OAuth"], dependencies=BROADCASTS)
 async def youtube_callback(
+    request: Request,
     code: Optional[str] = Query(None),
     state: Optional[str] = Query(None),
     error: Optional[str] = Query(None),
@@ -95,29 +142,40 @@ async def youtube_callback(
 ):
     """
     Google redirects here after the user grants (or denies) access.
-    Exchanges the auth code for tokens and stores them in Firestore.
+    Checks the state nonce, exchanges the auth code for tokens and stores
+    them in Firestore.
     """
+    expected_nonce = request.cookies.get(OAUTH_STATE_COOKIE)
+
+    def _done(url: str) -> RedirectResponse:
+        res = RedirectResponse(url)
+        res.delete_cookie(OAUTH_STATE_COOKIE, path="/youtube")
+        return res
+
     if error:
-        return RedirectResponse(f"/dashboard?msg=YouTube+authentication+was+denied")
+        return _done("/dashboard?msg=YouTube+authentication+was+denied")
 
     if not code or not state:
         raise HTTPException(status_code=400, detail="Missing code or state parameter.")
 
-    # Decode state → tournament_id
     try:
-        padding = 4 - len(state) % 4
-        state_data = json.loads(
-            base64.urlsafe_b64decode(state + "=" * padding).decode()
-        )
-        tournament_id: str = state_data["tournament_id"]
+        state_data = _decode_state(state)
+        tournament_id = str(state_data["tournament_id"])
+        nonce = str(state_data["nonce"])
     except Exception:
         raise HTTPException(status_code=400, detail="Malformed state parameter.")
+
+    if not expected_nonce or not secrets.compare_digest(nonce, expected_nonce):
+        # Not started from this browser, or older than OAUTH_STATE_MAX_AGE.
+        # (A 400 on a non-/api page would just bounce to "/" — say why.)
+        return _done("/dashboard?msg=YouTube+sign-in+expired+or+was+not+started+here.+Please+try+again.")
+    _require_tournament_broadcasts(request, tournament_id)
 
     # Exchange code for tokens
     try:
         token_data = await exchange_code_for_tokens(code, REDIRECT_URI)
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Token exchange failed: {exc}")
+    except Exception:
+        raise HTTPException(status_code=502, detail="Token exchange with Google failed.")
 
     if "error" in token_data:
         raise HTTPException(
@@ -131,8 +189,8 @@ async def youtube_callback(
         "refresh_token": token_data.get("refresh_token"),
     })
 
-    return RedirectResponse(
-        f"/dashboard/tournaments/{tournament_id}?msg=YouTube+connected+successfully"
+    return _done(
+        f"/dashboard/tournaments/{quote(tournament_id, safe='')}?msg=YouTube+connected+successfully"
     )
 
 
@@ -140,7 +198,7 @@ async def youtube_callback(
 # YouTube Status
 # ══════════════════════════════════════════════════════════════════════════════
 
-@router.get("/api/youtube/status", tags=["YouTube"])
+@router.get("/api/youtube/status", tags=["YouTube"], dependencies=BROADCASTS)
 async def youtube_status(db=Depends(_db)):
     """Returns whether a YouTube account is currently linked."""
     doc = db.collection("youtube_auth").document("credentials").get()
@@ -148,7 +206,7 @@ async def youtube_status(db=Depends(_db)):
     return {"connected": connected}
 
 
-@router.delete("/api/youtube/disconnect", tags=["YouTube"])
+@router.delete("/api/youtube/disconnect", tags=["YouTube"], dependencies=BROADCASTS)
 async def youtube_disconnect(db=Depends(_db)):
     """Remove stored YouTube credentials."""
     db.collection("youtube_auth").document("credentials").delete()
@@ -159,7 +217,7 @@ async def youtube_disconnect(db=Depends(_db)):
 # Schedule Streams
 # ══════════════════════════════════════════════════════════════════════════════
 
-@router.post("/api/youtube/schedule/{tournament_id}", tags=["YouTube"])
+@router.post("/api/youtube/schedule/{tournament_id}", tags=["YouTube"], dependencies=BROADCASTS)
 async def schedule_tournament_streams(
     tournament_id: str,
     thumbnails: Optional[List[UploadFile]] = File(None),
@@ -233,7 +291,7 @@ async def schedule_tournament_streams(
 # Broadcasts (read)
 # ══════════════════════════════════════════════════════════════════════════════
 
-@router.get("/api/tournaments/{tournament_id}/broadcasts", tags=["YouTube"])
+@router.get("/api/tournaments/{tournament_id}/broadcasts", tags=["YouTube"], dependencies=BROADCASTS)
 async def get_tournament_broadcasts(tournament_id: str, db=Depends(_db)):
     """List all previously scheduled broadcasts for a tournament."""
     docs = (
@@ -268,7 +326,7 @@ class AddStreamKeyRequest(BaseModel):
     label: str = ""
 
 
-@router.get("/api/stream-keys", tags=["Stream Keys"])
+@router.get("/api/stream-keys", tags=["Stream Keys"], dependencies=STREAM_KEYS)
 async def list_stream_keys(repo=Depends(get_stream_key_repo)):
     keys = GetStreamKeysUseCase(repo).execute()
     return [
@@ -283,7 +341,7 @@ async def list_stream_keys(repo=Depends(get_stream_key_repo)):
     ]
 
 
-@router.post("/api/stream-keys", status_code=201, tags=["Stream Keys"])
+@router.post("/api/stream-keys", status_code=201, tags=["Stream Keys"], dependencies=STREAM_KEYS)
 async def add_stream_key(payload: AddStreamKeyRequest, repo=Depends(get_stream_key_repo)):
     AddStreamKeyUseCase(repo).execute(
         stream_key=payload.stream_key,
@@ -293,7 +351,7 @@ async def add_stream_key(payload: AddStreamKeyRequest, repo=Depends(get_stream_k
     return {"message": "Stream key added."}
 
 
-@router.delete("/api/stream-keys/{key_id}", status_code=204, tags=["Stream Keys"])
+@router.delete("/api/stream-keys/{key_id}", status_code=204, tags=["Stream Keys"], dependencies=STREAM_KEYS)
 async def delete_stream_key(key_id: str, repo=Depends(get_stream_key_repo)):
     DeleteStreamKeyUseCase(repo).execute(key_id)
     return {}

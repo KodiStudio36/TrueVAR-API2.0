@@ -307,10 +307,6 @@ async function openBracketSyncModal() {
             <button class="lq-modal-close" onclick="closeModal()">&times;</button>
         </div>
         <div class="lq-modal-body">
-            <p class="lq-field-hint" style="margin-bottom:1rem;">
-                Finds athletes replaced in the live queue who are still in the saved bracket, and matches of
-                the same category that still show the old athlete. Nothing is written until you press Apply.
-            </p>
             <div id="bracket-sync-list"><p class="lq-field-hint">Comparing brackets with matches…</p></div>
             <div id="bracket-sync-error" class="lq-alert-error hidden"></div>
             <div class="lq-modal-actions">

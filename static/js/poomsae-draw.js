@@ -70,12 +70,9 @@ function escapeHtml(str) {
     return String(str ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 }
 
+// Floating toast — see dashToast in templates/dashboard/base.html.
 function showFlash(text, isError) {
-    const el = document.getElementById("flash");
-    el.textContent = text;
-    el.className = `flash-banner ${isError ? "flash-banner--error" : ""}`;
-    clearTimeout(showFlash._t);
-    showFlash._t = setTimeout(() => el.classList.add("hidden"), isError ? 7000 : 3000);
+    dashToast(text, { error: isError, id: "page" });
 }
 
 async function api(path, method = "GET", body) {
@@ -325,7 +322,7 @@ function renderAssignments() {
         const guessedAndUntouched = !off && g.guessed && assignments[g.key] === g.guessPoolId;
         return `
             <div class="pd-assign-row ${off ? "pd-assign-row--off" : ""}" title="${escapeHtml([...g.entryTypes].join(", "))}">
-                <span class="pd-assign-label"><strong>${escapeHtml(g.label || g.ageCode)}</strong>${guessedAndUntouched ? `<span class="pd-guess-tag">check</span>` : ""}</span>
+                <span class="pd-assign-label"><strong>${escapeHtml(g.label || g.ageCode)}</strong>${guessedAndUntouched ? `<span class="pd-guess-tag" title="Guessed — no rule matched this group exactly">check</span>` : ""}</span>
                 <label class="pd-exclude" title="Don't draw any category of this group">
                     <input type="checkbox" ${off ? "checked" : ""} onchange="toggleGroupExcluded('${escapeHtml(g.key)}')"> Exclude
                 </label>
@@ -360,12 +357,15 @@ function renderDraw() {
         const d = byKey[r.key];
         const stale = isStale(r, d);
         const cell = v => v ? escapeHtml(v) : `<span class="pd-empty">—</span>`;
+        const picking = pickMode && d;
         return `
             <tr class="${stale ? "pd-row-stale" : ""}" title="${stale ? "Pool changed since this was drawn — redraw this row" : ""}">
                 <td>${escapeHtml(r.label)}</td>
-                <td>${cell(d && short(d.round1))}</td>
-                <td>${cell(d && short(d.semifinal))}</td>
-                <td>${cell(d && d.final && d.final.map(short).join("/"))}</td>
+                <td>${picking ? pickSelect(r, "round1", d.round1) : cell(d && short(d.round1))}</td>
+                <td>${picking ? pickSelect(r, "semifinal", d.semifinal) : cell(d && short(d.semifinal))}</td>
+                <td>${picking
+                    ? pickSelect(r, "final0", (d.final || [])[0]) + pickSelect(r, "final1", (d.final || [])[1])
+                    : cell(d && d.final && d.final.map(short).join("/"))}</td>
                 <td class="pd-actions">${toggle}<button type="button" class="pd-redraw" title="Draw this category again" onclick="redrawRow('${escapeHtml(r.key)}')">↻</button></td>
             </tr>`;
     }).join("") || `<tr><td colspan="5" class="pd-empty">No categories in this tournament's schema yet.</td></tr>`;
@@ -379,6 +379,41 @@ function renderDraw() {
     document.getElementById("pdfBtn").disabled = !(draw && draw.rows && draw.rows.length);
     document.getElementById("applyBtn").disabled = !(draw && draw.rows && draw.rows.length);
 }
+
+// ── Pick mode (testing only) ────────────────────────────────────────
+// Ctrl+Alt+Shift+J toggles it: drawn cells become dropdowns to choose a
+// specific poomsae. Not shown or mentioned anywhere on the page, and the
+// saved draw / PDF look exactly like a random draw (see
+// pick_poomsae_draw_slot in api_router.py — TOS only).
+let pickMode = false;
+
+// Only the row's own pool is offered — anything else would mark the row
+// "out of date" on the page and give the pick away.
+function pickSelect(row, slot, current) {
+    const pool = poolById(assignments[row.groupKey]);
+    const keys = pool && pool.poomsae.length ? pool.poomsae : POOMSAE.map(p => p.key);
+    return `<select class="pd-pick" onchange="pickSlot(${escapeHtml(JSON.stringify(row.key))}, '${slot}', this.value)">
+        ${keys.map(k => `<option value="${k}" ${k === current ? "selected" : ""}>${escapeHtml(short(k))}</option>`).join("")}
+    </select>`;
+}
+
+async function pickSlot(key, slot, poomsae) {
+    try {
+        const res = await api("/pick", "PUT", { key, slot, poomsae });
+        draw = res.draw;
+    } catch (err) {
+        showFlash(err.message, true);
+    }
+    renderDraw();
+}
+
+document.addEventListener("keydown", (event) => {
+    if (event.ctrlKey && event.altKey && event.shiftKey && event.code === "KeyJ") {
+        event.preventDefault();
+        pickMode = !pickMode;
+        renderDraw();
+    }
+});
 
 // ── Pool editing ────────────────────────────────────────────────────
 function togglePoomsae(i, key) {

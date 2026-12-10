@@ -279,6 +279,10 @@
                 <button type="button" class="btn add-day-btn" onclick="addDay()">+ Add another day</button>
             </div>
 
+            {# Cloudflare Turnstile captcha — verified server-side in drafts_router #}
+            <div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-action="tournament_request"
+                data-size="flexible" style="margin-top: 0.75rem;"></div>
+
             <div style="margin-top: 0.75rem;">
                 <button type="submit" id="submitBtn" class="btn btn-primary" style="width: 100%;">Send
                     Request</button>
@@ -291,6 +295,7 @@
     </div>
 </div>
 
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 <script src="/static/js/truevar-lib.js"></script>
 <script>
     // Mirrors backend COURT_DISCIPLINES in tournament_drafts router — keep in sync.
@@ -554,6 +559,12 @@
             return;
         }
 
+        payload.captchaToken = window.turnstile ? window.turnstile.getResponse() : "";
+        if (!payload.captchaToken) {
+            showMsg("Please complete the captcha above the button.", true);
+            return;
+        }
+
         submitBtn.disabled = true;
         submitBtn.textContent = "Sending...";
 
@@ -578,6 +589,8 @@
             }, 1200);
         } catch (err) {
             showMsg(err.message, true);
+            // Tokens are single-use — get a fresh one for the next try.
+            if (window.turnstile) window.turnstile.reset();
             submitBtn.disabled = false;
             submitBtn.textContent = "Send Request";
         }

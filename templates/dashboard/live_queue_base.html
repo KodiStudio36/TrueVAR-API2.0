@@ -10,7 +10,7 @@ live_queue_poomsae.html + live-queue-poomsae-cutoff.js (solo cut-off)
 + live-queue-poomsae-duel.js (side by side)
 + live-queue-poomsae.js (shared poomsae + start)
 live_queue.html picks the discipline template, so the route stays the same.
-Blocks: queue_hint, toolbar_extra, discipline_libs, discipline_scripts.
+Blocks: toolbar_extra, discipline_libs, discipline_scripts.
 #}
 {% block content %}
 
@@ -30,26 +30,16 @@ Blocks: queue_hint, toolbar_extra, discipline_libs, discipline_scripts.
         </div>
     </div>
 
-    <p class="lq-hint">
-        {% block queue_hint %}
-        Every court's full running order, live, side by side. Drag the ⠿ handle to reorder within a court or drop
-        onto another court's column to re-court. Click a match to open its details.
-        {% endblock %}
-    </p>
 
     <div class="lq-toolbar-row">
-        <button type="button" class="btn btn-ghost" onclick="openBulkEditModal()">⚙ Bulk Edit Category</button>
+        <button type="button" class="btn btn-ghost" onclick="openBracketPdfModal()">📄 PDFs for print</button>
+        <button type="button" class="btn btn-ghost" onclick="openRepairModal()">🔧 Repair</button>
         <button type="button" class="btn btn-ghost" onclick="openComputeResultsModal()">🏅 Compute Results</button>
-        <button type="button" class="btn btn-ghost" onclick="openBracketPdfModal()">📄 Bracket PDFs</button>
-        <button type="button" class="btn btn-ghost" onclick="downloadLiveClubSheets(this)"
-            title="One page per club: every entrant and the numbers of every match they can have">👥 Club
-            Sheets</button>
-        <button type="button" class="btn btn-ghost" onclick="openBracketSyncModal()"
-            title="Fix brackets that still show athletes replaced in the live queue">🔧 Sync Brackets</button>
-        <button type="button" class="btn btn-primary" id="print-new-results-btn" onclick="printNewResults()"
-            title="Prints every category finished since the last time this button was used — and any whose result was corrected since">🖨
+        <button type="button" class="btn btn-primary" id="print-new-results-btn" onclick="printNewResults()">🖨
             Print New Results</button>
         {% block toolbar_extra %}{% endblock %}
+        {# Equipment scheduled for this tournament — filled by loadEquipment(). #}
+        <div id="equipment-circles" class="lq-equip-circles"></div>
     </div>
 
     {# ═══════════════════════════════════════════════════════════════════════
@@ -124,11 +114,6 @@ STYLES
         color: var(--lq-text);
     }
 
-    .lq-hint {
-        margin: -0.5rem 0 0;
-        font-size: .82rem;
-        color: var(--lq-muted);
-    }
 
     .lq-conn {
         display: flex;
@@ -182,6 +167,174 @@ STYLES
         margin: -0.25rem 0 0;
     }
 
+    /* ── Equipment circles (after the toolbar buttons) ─────────── */
+    .lq-toolbar-row {
+        align-items: center;
+    }
+
+    .lq-equip-circles {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .4rem;
+        margin-left: .5rem;
+    }
+
+    .lq-equip-circle {
+        position: relative;
+        width: 38px;
+        height: 38px;
+        padding: 0;
+        border-radius: 50%;
+        border: 2px solid var(--lq-border);
+        background: #eef2ff;
+        color: var(--lq-accent);
+        font-size: .72rem;
+        font-weight: 700;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: border-color .12s, transform .1s;
+    }
+
+    .lq-equip-circle:hover {
+        border-color: var(--lq-accent);
+        transform: translateY(-1px);
+    }
+
+    .lq-equip-circle img {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        object-fit: cover;
+    }
+
+    .lq-equip-bugs {
+        position: absolute;
+        top: -4px;
+        right: -4px;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 3px;
+        box-sizing: border-box;
+        border-radius: 99px;
+        background: var(--lq-red);
+        color: #fff;
+        font-size: .6rem;
+        line-height: 16px;
+        text-align: center;
+        border: 2px solid #fff;
+    }
+
+    /* Hover card to the right of the circle — the same tag the
+       tournament page's Equipment card shows (.apin-pop there). */
+    .lq-equip-pop {
+        position: absolute;
+        top: 50%;
+        left: 100%;
+        z-index: 20;
+        padding-left: 8px;
+        transform: translate(4px, -50%);
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity .12s, transform .12s, visibility .12s;
+        pointer-events: none;
+        text-align: left;
+    }
+
+    .lq-equip-circle:hover,
+    .lq-equip-circle:focus-visible {
+        z-index: 21;
+    }
+
+    .lq-equip-circle:hover .lq-equip-pop,
+    .lq-equip-circle:focus-visible .lq-equip-pop {
+        opacity: 1;
+        visibility: visible;
+        transform: translate(0, -50%);
+    }
+
+    .lq-equip-pop-inner {
+        display: flex;
+        flex-direction: column;
+        line-height: 1.25;
+        padding: .5rem .8rem;
+        background: #fff;
+        border: 1px solid var(--lq-border);
+        border-radius: 10px;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, .14);
+        white-space: nowrap;
+    }
+
+    .lq-equip-pop-name {
+        font-size: .88rem;
+        font-weight: 700;
+        color: var(--lq-text);
+    }
+
+    .lq-equip-pop-sub {
+        font-size: .72rem;
+        font-weight: 600;
+        color: var(--lq-muted);
+        letter-spacing: .03em;
+    }
+
+    .lq-equip-detail {
+        display: flex;
+        gap: 1rem;
+        align-items: flex-start;
+    }
+
+    .lq-equip-photo {
+        width: 120px;
+        height: 120px;
+        border-radius: 12px;
+        object-fit: cover;
+        border: 1px solid var(--lq-border);
+        flex-shrink: 0;
+    }
+
+    .lq-equip-section {
+        margin-top: 1.25rem;
+        padding-top: 1rem;
+        border-top: 1px solid var(--lq-border);
+    }
+
+    .lq-equip-section-title {
+        font-size: .72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+        color: var(--lq-muted);
+        margin-bottom: .5rem;
+    }
+
+    .lq-equip-bug {
+        display: flex;
+        flex-direction: column;
+        gap: .15rem;
+        padding: .5rem .7rem;
+        border-left: 3px solid var(--lq-red);
+        background: #fef2f2;
+        border-radius: 6px;
+        font-size: .85rem;
+        margin-bottom: .4rem;
+    }
+
+    .lq-equip-bug span {
+        font-size: .72rem;
+        color: var(--lq-muted);
+    }
+
+    .lq-detail-grid textarea {
+        width: 100%;
+        box-sizing: border-box;
+        font-family: inherit;
+        font-weight: 400;
+        text-transform: none;
+        resize: vertical;
+    }
+
     .lq-loading {
         font-size: .85rem;
         color: var(--lq-muted);
@@ -194,12 +347,28 @@ STYLES
        more courts exist than fit, and the PAGE scrolls vertically for
        tall columns. align-items: flex-start keeps columns from
        stretching to match each other's height. ─────────────────────── */
+    /* The page keeps its centred width; only the court row breaks out of
+       it to the whole window (1rem from each edge — enough slack for the
+       vertical scrollbar), so 3–4 columns fit side by side before it has
+       to scroll. Columns stay centred while they fit; the auto margins
+       (not justify-content) keep the first one reachable once it scrolls. */
     .lq-courts-row {
         display: flex;
         gap: 1rem;
         align-items: flex-start;
         overflow-x: auto;
         padding-bottom: .5rem;
+        width: calc(100vw - 2rem);
+        margin-left: calc(50% - 50vw + 1rem);
+        box-sizing: border-box;
+    }
+
+    .lq-courts-row > :first-child {
+        margin-left: auto;
+    }
+
+    .lq-courts-row > :last-child {
+        margin-right: auto;
     }
 
     .lq-court-column {
@@ -317,11 +486,16 @@ STYLES
     }
 
     /* ── Match row ──────────────────────────────────────────────── */
+    /* Every match row the same height: one line of names, one line of
+       category, one line of badges (cut at the edge, never wrapping). */
     .lq-row {
         display: flex;
         align-items: center;
         gap: .6rem;
-        padding: .6rem .5rem;
+        height: 4.6rem;
+        box-sizing: border-box;
+        overflow: hidden;
+        padding: .45rem .5rem;
         border-radius: 10px;
         border: 1px solid var(--lq-border);
         background: var(--lq-surface);
@@ -418,7 +592,8 @@ STYLES
     .lq-row-badges {
         display: flex;
         gap: .3rem;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
+        overflow: hidden;
         margin-top: .1rem;
     }
 
@@ -544,6 +719,71 @@ STYLES
         box-shadow: 0 20px 60px rgba(0, 0, 0, .25);
     }
 
+    .lq-modal.lq-modal--wide {
+        max-width: 860px;
+    }
+
+    /* 🔧 Repair: one big button per tool, under each other. */
+    .lq-stack-actions {
+        display: flex;
+        flex-direction: column;
+        gap: .6rem;
+    }
+
+    .lq-stack-actions .btn {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: .2rem;
+        width: 100%;
+        padding: .85rem 1rem;
+        text-align: left;
+        font-size: .95rem;
+    }
+
+    .lq-stack-actions .btn span {
+        font-size: .78rem;
+        font-weight: 400;
+        color: var(--lq-muted);
+    }
+
+    /* 📄 PDFs for print */
+    .lq-pdf-list {
+        max-height: 50vh;
+        overflow-y: auto;
+    }
+
+    .lq-pdf-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: .5rem;
+        padding: .4rem 0;
+        border-bottom: 1px solid var(--lq-border);
+        font-size: .85rem;
+    }
+
+    .lq-print-extra {
+        margin-top: 1.25rem;
+        padding-top: 1rem;
+        border-top: 1px solid var(--lq-border);
+        display: flex;
+        flex-direction: column;
+        gap: .5rem;
+    }
+
+    .lq-print-extra-row {
+        display: flex;
+        align-items: center;
+        gap: .5rem;
+        font-size: .9rem;
+        font-weight: 600;
+    }
+
+    .lq-print-extra-row span {
+        flex: 1;
+    }
+
     .lq-modal-header {
         display: flex;
         justify-content: space-between;
@@ -628,6 +868,33 @@ STYLES
 
     .lq-detail-grid label.lq-span-2 {
         grid-column: span 2;
+    }
+
+    /* Wide match editor: corners side by side, fields in 3 columns. */
+    .lq-detail-corners--two {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .lq-detail-grid--wide {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .lq-detail-grid label.lq-span-all {
+        grid-column: 1 / -1;
+    }
+
+    .lq-detail-grid .lq-checkbox-label input {
+        width: auto;
+        flex: none;
+    }
+
+    .lq-checkbox-label {
+        justify-content: flex-start;
+    }
+
+    .lq-detail-grid input:disabled {
+        background: #f1f5f9;
+        color: var(--lq-muted);
     }
 
     .lq-checkbox-label {
@@ -770,10 +1037,12 @@ STYLES
         padding: .32rem .75rem;
     }
 
-    @media (max-width: 480px) {
+    @media (max-width: 640px) {
 
         .lq-detail-corners,
-        .lq-detail-grid {
+        .lq-detail-corners--two,
+        .lq-detail-grid,
+        .lq-detail-grid--wide {
             grid-template-columns: 1fr;
         }
 
@@ -856,17 +1125,19 @@ one starts the page).
     const SPORT = {{ tournament.sport | default ('', true) | string | tojson }};
     const DISCIPLINE = {{ tournament.discipline | default ('', true) | string | tojson }};
     const TOURNAMENT_TITLE = {{ tournament.title | default ('', true) | string | tojson }};
+    const TOURNAMENT_DATE = {{ tournament.dateTime | default ('', true) | string | tojson }};
+    const TOURNAMENT_LOCATION = {{ tournament.location | default ('', true) | string | tojson }};
 </script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 {% block discipline_libs %}{% endblock %}
-<script src="/static/js/category-schema.js"></script>
-<script src="/static/js/bracket-core.js"></script>
-<script src="/static/js/bracket-sheets.js"></script>
-<script src="/static/js/live-queue-common.js"></script>
-<script src="/static/js/live-queue-bracket-sync.js"></script>
+<script src="/static/js/category-schema.js?v={{ static_v }}"></script>
+<script src="/static/js/bracket-core.js?v={{ static_v }}"></script>
+<script src="/static/js/bracket-sheets.js?v={{ static_v }}"></script>
+<script src="/static/js/live-queue-common.js?v={{ static_v }}"></script>
+<script src="/static/js/live-queue-bracket-sync.js?v={{ static_v }}"></script>
 {% block discipline_scripts %}{% endblock %}
 
 {% endblock %}

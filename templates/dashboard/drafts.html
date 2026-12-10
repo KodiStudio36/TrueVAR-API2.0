@@ -3,7 +3,6 @@
 {% block title %}Tournament Drafts — TrueCNTRL{% endblock %}
 {% block content %}
 
-<p id="drafts-message" class="ops-message" role="status" hidden></p>
 
 {% if legend %}
 <ul class="tcal-legend draft-legend" aria-label="Court disciplines">
@@ -30,11 +29,8 @@
 
 <script>
     (function () {
-        const msg = document.getElementById("drafts-message");
         function show(text, isError) {
-            msg.textContent = text;
-            msg.classList.toggle("is-error", !!isError);
-            msg.hidden = false;
+            dashToast(text, { error: isError, id: "page" }); // floating toast, dashboard/base.html
         }
 
         // ?msg=… after scheduling (set by the create page)

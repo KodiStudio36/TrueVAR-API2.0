@@ -4,6 +4,9 @@ from typing import Dict, List, Optional
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Request, Depends, HTTPException
+from fastapi.responses import FileResponse
+
+from infrastructure import downloads
 
 from infrastructure.templates import templates
 from infrastructure.routers.operator_auth import (
@@ -16,9 +19,10 @@ from adapters.database.firebase_tournament_repository import FirebaseTournamentR
 from infrastructure.firebase_client import init_firestore
 from infrastructure.routers.inventory_router import (
     list_inventory_cards, inventory_groups, get_inventory_item_detail, tournament_scheduled_items,
-    INVENTORY_TYPES, CASE_TYPE,
+    INVENTORY_TYPES, CASE_TYPE, LITE_TYPE, LICENSED_TYPES, DEFAULT_PHOTOS,
 )
 from infrastructure.auth_common import get_current_user
+from infrastructure.pagination import decode_tournament_cursor, encode_tournament_cursor
 
 
 async def _attach_nav_user(request: Request) -> None:
@@ -93,8 +97,6 @@ def _discipline_color(discipline: str) -> str:
 def _discipline_label(discipline: str) -> str:
     return (discipline or "Unknown").replace("_", " ").strip().title()
 DASHBOARD_LIST_SIZE = 5
-ACTIVE_PAGE_SIZE = 50
-ACTIVE_MAX_PAGES = 20  # safety stop: at most 1000 active tournaments
 
 
 def _local_datetime(value) -> Optional[datetime]:
@@ -141,14 +143,8 @@ def _all_active_tournaments(repo) -> list:
 
 
 def _all_tournaments(repo, status: str) -> list:
-    out, offset = [], 0
-    for _ in range(ACTIVE_MAX_PAGES):
-        page = repo.getTournamentsPaginated(status=status, limit=ACTIVE_PAGE_SIZE, offset=offset)
-        out.extend(page)
-        if len(page) < ACTIVE_PAGE_SIZE:
-            break
-        offset += len(page)
-    return out
+    """Every tournament with this status, in one streamed query."""
+    return repo.getTournamentsByStatus(status=status)
 
 
 def _dashboard_entries(tournaments, now: datetime) -> List[dict]:
@@ -290,21 +286,35 @@ async def all_tournaments_page(request: Request, tournament_repo=Depends(get_tou
 ARCHIVED_PAGE = 5
 
 
+ARCHIVED_MAX_BATCHES = 10  # a TOO may see few of them; stop scanning eventually
+
+
 @router.get("/tournaments/archived")
-async def archived_tournaments_fragment(request: Request, offset: int = 0, tournament_repo=Depends(get_tournament_repo)):
+async def archived_tournaments_fragment(request: Request, cursor: Optional[str] = None,
+                                        tournament_repo=Depends(get_tournament_repo)):
     """HTML of the next ARCHIVED_PAGE (5) archived tournaments, newest first,
-    for the All tournaments page's "Load more". Sorted here because the
-    repository's paginated query doesn't return them by date. X-Has-More /
-    X-Next-Offset headers drive the button."""
-    entries = _visible_entries(request, _dashboard_entries(_all_tournaments(tournament_repo, "archived"),
-                                                           datetime.now(CALENDAR_TZ)))
-    entries.sort(key=lambda e: e["date"] or date.min, reverse=True)
-    offset = max(offset, 0)
-    page = entries[offset:offset + ARCHIVED_PAGE]
-    next_offset = offset + len(page)
+    for the All tournaments page's "Load more" — keyset-paginated, so a
+    click reads about one page of docs, not every archived tournament.
+    X-Has-More / X-Next-Cursor headers drive the button."""
+    try:
+        pos = decode_tournament_cursor(cursor)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid cursor")
+    now = datetime.now(CALENDAR_TZ)
+    page: List[dict] = []
+    # Tournaments the viewer can't open are skipped, so keep fetching until
+    # the page is full or the list runs out.
+    for _ in range(ARCHIVED_MAX_BATCHES):
+        need = ARCHIVED_PAGE - len(page)
+        batch, pos = tournament_repo.getTournamentsPage(
+            status="archived", limit=need, cursor=pos, newest_first=True)
+        page += _visible_entries(request, _dashboard_entries(batch, now))[:need]
+        if len(page) >= ARCHIVED_PAGE or pos is None:
+            break
+    page.sort(key=lambda e: e["date"] or date.min, reverse=True)
     return templates.TemplateResponse(
         request, "dashboard/_archived_rows.html", {"request": request, "tournaments": page},
-        headers={"X-Has-More": "1" if next_offset < len(entries) else "0", "X-Next-Offset": str(next_offset)},
+        headers={"X-Has-More": "1" if pos else "0", "X-Next-Cursor": encode_tournament_cursor(pos) or ""},
     )
 
 
@@ -607,7 +617,7 @@ async def schedule_board_control_page(request: Request, tournament_id: str, repo
         raise HTTPException(status_code=404, detail="Tournament not found")
 
     try:
-        active = repo.getTournamentsPaginated(status="active", limit=50, offset=0)
+        active, _ = repo.getTournamentsPage(status="active", limit=50)
     except Exception:
         active = []
     me = _viewer(request)
@@ -862,6 +872,9 @@ async def inventory_page(request: Request):
         "total": len(items),
         "types": INVENTORY_TYPES,
         "case_type": CASE_TYPE,
+        "lite_type": LITE_TYPE,
+        "licensed_types": list(LICENSED_TYPES),
+        "default_photos": DEFAULT_PHOTOS,
     })
 
 
@@ -877,6 +890,34 @@ async def inventory_item_page(request: Request, item_id: str):
     })
 
 
+# ── DOWNLOADS ─────────────────────────────────────────────────────────────
+# Installers + app store links (catalog: infrastructure/downloads.py). The
+# whole /dashboard router already requires an operator or viewer; the
+# TOS-only section and its files additionally need "downloads:restricted"
+# (TOS only). Files are streamed from <repo>/downloads, never /static.
+@router.get("/downloads")
+async def downloads_page(request: Request):
+    restricted = operator_can(request, downloads.RESTRICTED_PERMISSION)
+    return templates.TemplateResponse(request, "dashboard/downloads.html", {
+        "request": request,
+        "catalog": downloads.catalog_for(restricted, init_firestore()),
+        "restricted": restricted,
+    })
+
+
+@router.get("/downloads/{item_id}/file")
+async def download_file(request: Request, item_id: str):
+    entry = downloads.find_entry(item_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Unknown download")
+    if entry["audience"] == "tos" and not operator_can(request, downloads.RESTRICTED_PERMISSION):
+        raise OperatorForbiddenError("This download is for TOS only.")
+    path = downloads.latest_file(entry["pattern"])
+    if not path:
+        raise HTTPException(status_code=404, detail="This installer isn't uploaded to the server yet")
+    return FileResponse(path, filename=path.name, media_type="application/octet-stream")
+
+
 @router.get("/stream-keys", dependencies=[Depends(require_operator("stream_keys:manage"))])
 async def stream_keys_page(request: Request):
     """TOS only."""
@@ -888,13 +929,14 @@ async def stream_keys_page(request: Request):
     })
 
 
-@router.get("/tournaments/{tournament_id}/marketing/results")
+@router.get("/tournaments/{tournament_id}/marketing/results",
+            dependencies=[Depends(require_operator("marketing:manage"))])
 async def marketing_results_page(
     tournament_id: str,
     request: Request,
     tournament_repo=Depends(get_tournament_repo),
-    # + the operator/permission dependency your live-queue route uses
 ):
+    """TOS only ("marketing:manage" — no other role is given it)."""
     tournament = GetTournamentUseCase(tournament_repo).execute(tournament_id)
     if not tournament:
         raise HTTPException(status_code=404, detail="Tournament not found")

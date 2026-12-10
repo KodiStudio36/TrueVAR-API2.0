@@ -42,10 +42,12 @@
  *     (one per poomsae: {points}), blue.finalScore, rank, qualified —
  *     printed in the Poomsae 1 / Poomsae 2 / Total score / Place columns.
  *
- * ASSOCIATION ID: when an entry carries associationIds (one per member),
- * the last 4 characters of each are printed small and light on top of the
- * bracket line, on the bracket side of the name — after it on the left
- * half, before it on the right half — e.g. "(2345/6789)" for a pair.
+ * BIRTH DATE: when an entry carries birthMonths ("MM/YY", one per member),
+ * they are printed small and light on top of the bracket line, on the
+ * bracket side of the name — after it on the left half, before it on the
+ * right half — e.g. "(05/12)", "(05/12, 11/11)" for a pair. Entries
+ * without them (older brackets) fall back to the last 4 characters of
+ * their associationIds.
  *
  * OPTIONS (every public call):
  *   { title, date, location,
@@ -376,14 +378,21 @@
         return list.length ? `(${list.join("/")})` : "";
     }
 
+    // "(05/12)" / "(05/12, 11/11)" from birthMonths; "" when none known.
+    function birthTag(months) {
+        const list = (Array.isArray(months) ? months : []).filter(Boolean);
+        return list.length ? `(${list.join(", ")})` : "";
+    }
+
     function entryAssocTag(entry) {
-        return entry ? assocTag(entry.associationIds || entry.associationId) : "";
+        return entry ? (birthTag(entry.birthMonths) || assocTag(entry.associationIds || entry.associationId)) : "";
     }
 
     function participantAssocTag(bracket, p) {
         if (!p || !p.entryId) return "";
         const e = findEntry(bracket, p.entryId);
-        return assocTag((e && (e.associationIds || e.associationId)) || p.associationIds || p.associationId);
+        return birthTag((e && e.birthMonths) || p.birthMonths)
+            || assocTag((e && (e.associationIds || e.associationId)) || p.associationIds || p.associationId);
     }
 
     // Drawn poomsae on a match (Poomsae Draw page → match.poomsae, as
@@ -1068,8 +1077,128 @@
 
     async function downloadClubSheets(brackets, filename, opts) {
         const doc = await buildClubSheetsPdf(brackets, opts);
+        await stampLogo(doc, { margin: CLUB_MARGIN });
         doc.save(filename || "club_sheets.pdf");
         return doc;
+    }
+
+    // Running-order PDF, one court per page (A4 portrait, no times):
+    //   o = { title, dateLine, unit: "match" | "performance",
+    //         sections: [{ label: "Court 1", rows: [{ no, category, round,
+    //                      performer, club, poomsae? }] }] }
+    // Used by the bracket builder (Download Schedule) and the live queue
+    // (PDFs for print → Schedule). -> jsPDF doc, logo stamped, not saved.
+    async function buildSchedulePdf(o) {
+        const sections = (o.sections || []).filter(s => s.rows && s.rows.length);
+        if (!sections.length) throw new Error("No scheduled matches.");
+        const withPoomsae = sections.some(s => s.rows.some(r => r.poomsae));
+
+        const doc = new global.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
+        const font = await applyPdfFont(doc); // Unicode font — č, ľ, ť … print correctly
+        const t = s => pdfText(doc, s);
+        doc.setProperties({ title: `${o.title || ""} — Schedule`, creator: "TrueVAR" });
+
+        const M = 12;
+        const pageW = doc.internal.pageSize.getWidth();
+        const dateLine = o.dateLine || "";
+
+        const columns = [
+            { key: "no", head: "No.", width: 11, align: "center" },
+            { key: "category", head: "Category" },
+            { key: "round", head: "Round", width: 28 },
+            { key: "performer", head: "Performer" },
+            { key: "club", head: "Club", width: 34 },
+            withPoomsae && { key: "poomsae", head: "Poomsae", width: 30 },
+        ].filter(Boolean);
+        // Category and Performer split whatever width is left.
+        const fixed = columns.reduce((s, col) => s + (col.width || 0), 0);
+        const flexW = (pageW - 2 * M - fixed) / columns.filter(col => !col.width).length;
+        const columnStyles = {};
+        columns.forEach((col, i) => { columnStyles[i] = { cellWidth: col.width || flexW, halign: col.align || "left" }; });
+
+        // Every row the same height: one line, or two if any cell wraps.
+        // A cell that would need more than two lines gets a smaller font
+        // instead of making its row (and so every row) taller.
+        const FONT_SIZE = 8, MIN_FONT_SIZE = 5.5, PAD = 1.3;
+        const linesAt = (text, i, size) => {
+            doc.setFontSize(size);
+            return doc.splitTextToSize(text, columnStyles[i].cellWidth - 2 * PAD).length;
+        };
+        doc.setFont(font, "normal");
+        let rowLines = 1;
+        sections.forEach(s => s.rows.forEach(r => columns.forEach((col, i) => {
+            const text = t(r[col.key]);
+            if (text && linesAt(text, i, FONT_SIZE) > 1) rowLines = 2;
+        })));
+        const lineH = FONT_SIZE * doc.getLineHeightFactor() / doc.internal.scaleFactor;
+        const rowH = rowLines * lineH + 2 * PAD;
+        const fitCell = cell => {
+            if (cell.section !== "body") return;
+            const text = (cell.cell.text || []).join(" ");
+            if (!text) return;
+            let size = FONT_SIZE;
+            while (size > MIN_FONT_SIZE && linesAt(text, cell.column.index, size) > rowLines * FONT_SIZE / size) size -= 0.5;
+            cell.cell.styles.fontSize = size;
+            cell.cell.styles.minCellHeight = rowH;
+        };
+
+        const unit = o.unit || "match";
+        sections.forEach((s, si) => {
+            if (si > 0) doc.addPage(); // every court/area starts on its own page
+            doc.setFont(font, "bold"); doc.setFontSize(13); doc.setTextColor(17, 17, 17);
+            doc.text(t(o.title || ""), M, 15);
+            if (dateLine) {
+                doc.setFont(font, "normal"); doc.setFontSize(9); doc.setTextColor(100, 100, 100);
+                doc.text(t(dateLine), M, 20.5);
+            }
+            doc.setFont(font, "bold"); doc.setFontSize(16); doc.setTextColor(17, 17, 17);
+            doc.text(t(s.label), M, 30);
+            doc.setFont(font, "normal"); doc.setFontSize(9); doc.setTextColor(100, 100, 100);
+            const summary = `${s.rows.length} ${unit}${s.rows.length === 1 ? "" : unit === "match" ? "es" : "s"}`;
+            doc.text(t(summary), pageW - M, 30, { align: "right" });
+
+            doc.autoTable({
+                startY: 34,
+                head: [columns.map(col => t(col.head))],
+                body: s.rows.map(r => columns.map(col => t(r[col.key]))),
+                columnStyles,
+                styles: { font, fontSize: FONT_SIZE, cellPadding: PAD, lineColor: [17, 17, 17], lineWidth: 0.2, textColor: [17, 17, 17], valign: "middle" },
+                bodyStyles: { minCellHeight: rowH },
+                didParseCell: fitCell,
+                headStyles: { font, fontStyle: "bold", fillColor: [255, 255, 255], textColor: [17, 17, 17], lineWidth: 0.3 },
+                theme: "grid",
+                margin: { left: M, right: M, top: 14 },
+                // Repeat the section name on continuation pages.
+                didDrawPage: data => {
+                    if (data.pageNumber > 1) { // autoTable counts pages per table, from 1
+                        doc.setFont(font, "bold"); doc.setFontSize(9); doc.setTextColor(100, 100, 100);
+                        doc.text(t(`${s.label} (continued)`), M, 10);
+                    }
+                },
+            });
+        });
+
+        await stampLogo(doc, { margin: M });
+        return doc;
+    }
+
+    // Our (TrueVAR) logo in the top-right corner of EVERY page of a jsPDF
+    // doc (mm units) — call once, right before doc.save(). Small and high
+    // (ends ~12 mm from the top) so it clears titles and table tops.
+    //   opts: { margin = 12, width = 25, top = 5 }
+    async function stampLogo(doc, opts) {
+        const o = opts || {};
+        const a = await loadLogo("right");
+        if (!a) return;
+        const w = o.width || 25, h = w * a.height / a.width;
+        const pageW = doc.internal.pageSize.getWidth();
+        const margin = o.margin ?? 12, top = o.top ?? 5;
+        const pages = doc.internal.getNumberOfPages();
+        for (let i = 1; i <= pages; i++) {
+            doc.setPage(i);
+            doc.addImage(a.dataUrl, "PNG", pageW - margin - w, top, w, h, a.alias, "FAST");
+        }
+        doc.setPage(pages);
     }
 
     // Loaded logos ({dataUrl, width, height, alias} or null per side) —
@@ -1079,7 +1208,7 @@
     }
 
     global.BracketSheets = {
-        configure, prepareAssets, applyPdfFont, pdfText, getLogoAssets,
+        configure, prepareAssets, applyPdfFont, pdfText, getLogoAssets, stampLogo, buildSchedulePdf,
         toSVG, toSVGPages, buildPdf, downloadPdf, print,
         buildClubSheetsPdf, downloadClubSheets,
         isPrintable, matchResultLabel, assocTag,

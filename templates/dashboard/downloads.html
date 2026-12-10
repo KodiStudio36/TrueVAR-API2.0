@@ -1,0 +1,94 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Downloads — TrueCNTRL{% endblock %}
+{# Installers and app links. Catalog + "latest version" lookup:
+infrastructure/downloads.py. The TOS section is only rendered for TOS
+(catalog.tos is empty for everyone else, and its files 403). #}
+{% block content %}
+
+{% macro item_card(i) %}
+<div class="dl-card{% if not i.available %} is-missing{% endif %}">
+    <div class="dl-main">
+        <div class="dl-title">{{ i.title }}</div>
+        <div class="dl-meta">
+            {{ i.platform }}{% if i.version %} · v{{ i.version }}{% endif %}{% if i.size %} · {{ i.size }}{% endif %}
+        </div>
+    </div>
+    {% if i.kind == "file" %}
+        {% if i.available %}
+        <a class="btn btn-primary btn-sm" href="/dashboard/downloads/{{ i.id }}/file" download>Download</a>
+        {% else %}
+        <span class="dl-soon">Not uploaded yet</span>
+        {% endif %}
+    {% else %}
+        {% if i.available %}
+        <a class="btn btn-primary btn-sm" href="{{ i.url }}" target="_blank" rel="noopener">{{ i.button }}</a>
+        {% else %}
+        <span class="dl-soon">Coming soon</span>
+        {% endif %}
+    {% endif %}
+</div>
+{% endmacro %}
+
+<h1 class="dl-heading">Downloads</h1>
+
+<div class="list-divider"><span>For everyone</span></div>
+<div class="dl-grid">
+    {% for i in catalog.all %}{{ item_card(i) }}{% endfor %}
+</div>
+
+{% if restricted %}
+<div class="list-divider"><span>TOS only</span></div>
+<div class="dl-grid">
+    {% for i in catalog.tos %}{{ item_card(i) }}{% endfor %}
+</div>
+{% endif %}
+
+<style>
+    .dl-heading {
+        font-size: 1.4rem;
+        margin: 0 0 1rem;
+    }
+
+    .dl-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        gap: 0.9rem;
+        margin-bottom: 1.75rem;
+    }
+
+    .dl-card {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        padding: 1rem 1.1rem;
+        background: #fff;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+    }
+
+    .dl-card.is-missing {
+        opacity: 0.6;
+    }
+
+    .dl-main {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .dl-title {
+        font-weight: 700;
+    }
+
+    .dl-meta {
+        font-size: 0.82rem;
+        color: var(--muted);
+        margin-top: 0.15rem;
+    }
+
+    .dl-soon {
+        font-size: 0.8rem;
+        color: var(--muted);
+        white-space: nowrap;
+    }
+</style>
+{% endblock %}

@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from firebase_admin import firestore
 
 from infrastructure.auth_common import db, get_current_user, get_admin_club_id
+from infrastructure.captcha import verify_turnstile
 from infrastructure.routers.operator_auth import require_operator
 
 router = APIRouter()
@@ -15,6 +16,8 @@ router = APIRouter()
 # Backs request_tournament.html. Anyone — logged in or not — can submit a
 # request; it lands in tournament_draft/{autoId} with status "pending" for
 # staff to review. Nothing here creates a real tournaments/{id} doc.
+# Every submission needs a Cloudflare Turnstile token (infrastructure/captcha.py).
+DRAFT_CAPTCHA_ACTION = "tournament_request"  # data-action on the widget
 
 # Mirrors COURT_DISCIPLINES in request_tournament.html — keep in sync.
 COURT_DISCIPLINES = {
@@ -50,6 +53,8 @@ class CreateTournamentDraftRequest(BaseModel):
     state: str
     city: str
     days: List[DraftDay]
+    captchaToken: Optional[str] = None  # Turnstile response from the page
+
 
 
 def _resolve_requester(user: Optional[dict], payload: CreateTournamentDraftRequest) -> dict:
@@ -153,6 +158,10 @@ def create_tournament_draft_endpoint(
         "status": "pending",
         "createdAt": firestore.SERVER_TIMESTAMP,
     }
+
+    # Last, after the free checks above, so a typo doesn't cost a
+    # Cloudflare round trip (the page resets the widget on any error).
+    verify_turnstile(payload.captchaToken, action=DRAFT_CAPTCHA_ACTION)
 
     _, doc_ref = db.collection("tournament_draft").add(draft)
     return {"id": doc_ref.id, "message": "Tournament request submitted"}

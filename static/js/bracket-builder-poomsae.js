@@ -62,11 +62,17 @@ let poomsaeConfig = {
 
 // ── Shared-builder contract (see bracket-builder-common.js) ─────────
 const HAS_REST_GAP_LOCK = false;
+const LOCK_ISSUES_IN_BRACKETS = true; // no summary line / Hard-lock card — problems show on the bracket cards
 const MATCH_NUMBER_PAD = 3;
 
+// Courts come only from the tournament's court count (set on the
+// tournament, not here) — IDs "1".."N", which is what each court's
+// TrueVAR-Core court_id is. No per-court settings: performances run back
+// to back, so there's no rest gap to configure.
 function newCourt(i) {
-    return { id: String(i + 1), label: `Court ${i + 1}`, minGapBetweenSameAthlete: 3 };
+    return { id: String(i + 1), label: `Court ${i + 1}`, minGapBetweenSameAthlete: 0 };
 }
+
 
 async function init() {
     loadCourtsLocal();  // no fetch — courts never touch Firestore
@@ -79,6 +85,7 @@ async function init() {
     document.getElementById("poomsaeSecondsInput").value = poomsaeSecondsPerPerformance;
     document.getElementById("poomsaeParaSecondsInput").value = poomsaeParaSecondsPerPerformance;
     document.getElementById("poomsaeFreestyleSecondsInput").value = poomsaeFreestyleSecondsPerPerformance;
+    renderTimingSummary();
     document.getElementById("ageOrderSelect").value = poomsaeConfig.ageOrder;
     renderCourtsList();
     renderSystemRules();
@@ -89,13 +96,20 @@ async function init() {
 // per category) and lock #2 (club spread) are checked by the shared
 // checker; here only a non-blocking note when a category sits on a court
 // its age division isn't set to use (possible after a manual drag).
-function disciplineHardLockChecks(report) {
+function disciplineHardLockChecks(report, labelOf, flag) {
     generatedBrackets.forEach(b => {
         const allowed = allowedCourtIdsForAge(b.ageCode);
         if (b.courtId && allowed && !allowed.includes(b.courtId)) {
-            report.notes.push(`${b.categoryLabel} is on ${(courtById(b.courtId) || {}).label || b.courtId}, outside the courts set for its age division`);
+            flag(report.notes, b, `on ${(courtById(b.courtId) || {}).label || b.courtId}, outside the courts set for its age division`, "note");
         }
     });
+}
+
+// Extra amber notes on a bracket card (bracket-builder-common.js).
+// Freestyle performs its own routine — never drawn, so never "missing".
+function disciplineBracketNotes(b) {
+    if (!poomsaeDrawLoaded || b.isFreestyle || drawRowFor(b)) return [];
+    return ["No drawn poomsae — excluded or not drawn yet"];
 }
 
 // Poomsae-only match fields:
@@ -262,16 +276,25 @@ function savePoomsaeConfig() {
 function setSecondsPerMatch(value) {
     poomsaeSecondsPerPerformance = parseInt(value) || 90;
     savePoomsaeConfig();
+    renderTimingSummary();
 }
 
 function setParaSecondsPerMatch(value) {
     poomsaeParaSecondsPerPerformance = parseInt(value) || 120;
     savePoomsaeConfig();
+    renderTimingSummary();
 }
 
 function setFreestyleSecondsPerMatch(value) {
     poomsaeFreestyleSecondsPerPerformance = parseInt(value) || 100;
     savePoomsaeConfig();
+    renderTimingSummary();
+}
+
+// Collapsed timing row shows the current values, so nobody has to open it to check.
+function renderTimingSummary() {
+    const el = document.getElementById("poomsaeTimingSummary");
+    if (el) el.textContent = `${poomsaeSecondsPerPerformance}s · para ${poomsaeParaSecondsPerPerformance}s · freestyle ${poomsaeFreestyleSecondsPerPerformance}s`;
 }
 
 function setAgeOrder(value) {
@@ -563,24 +586,11 @@ function toggleAgeCourt(ageCode, courtId, on) {
     renderAgeCourts();
 }
 
-// Keeps age → court ticks attached when a court's ID is edited.
-function renameCourtId(index, value) {
-    const oldId = courts[index].id;
-    const newId = value.trim();
-    courts[index].id = newId;
-    Object.values(poomsaeConfig.ageCourts).forEach(ids => {
-        const at = ids.indexOf(oldId);
-        if (at !== -1) ids[at] = newId;
-    });
-    savePoomsaeConfig();
-    renderAgeCourts();
-}
-
 function renderAgeCourts() {
     const el = document.getElementById("ageCourtList");
     const ages = ageOptions();
     if (ages.length === 0) { el.innerHTML = `<p class="text-muted" style="font-size:0.8rem;">No categories with entries yet.</p>`; return; }
-    if (courts.length === 0) { el.innerHTML = `<p class="text-muted" style="font-size:0.8rem;">Add courts first.</p>`; return; }
+    if (courts.length === 0) { el.innerHTML = `<p class="text-muted" style="font-size:0.8rem;">This tournament has no courts set.</p>`; return; }
 
     el.innerHTML = ages.map(age => {
         const allowed = allowedCourtIdsForAge(age.code);
@@ -601,25 +611,8 @@ function renderAgeCourts() {
     }).join("");
 }
 
-// Poomsae court rows: ID, label, min gap — no vest numbers, plexi
-// checkbox or vest-gen lock. Re-renders the age → court grid too, since
-// it lists the courts.
+// No courts pane on the poomsae page — only the age → court grid lists them.
 function renderCourtsList() {
-    const el = document.getElementById("courtsList");
-    if (courts.length === 0) {
-        el.innerHTML = `<p class="text-muted" style="padding: 0.5rem 0;">No courts yet — add one below.</p>`;
-    } else {
-        el.innerHTML = courts.map((c, i) => `
-            <div class="bb-court-row bb-court-row--poomsae">
-                <input type="text" value="${escapeAttr(c.id)}" placeholder="Court ID" title="Must exactly match this court's TrueVAR-Core instance's own court_id"
-                    style="font-weight: 600;" onchange="renameCourtId(${i}, this.value)">
-                <input type="text" value="${escapeAttr(c.label)}" placeholder="Label" onchange="courts[${i}].label = this.value; renderAgeCourts()">
-                <input type="number" min="0" value="${c.minGapBetweenSameAthlete}" title="Min matches between the same performer's back-to-back appearances"
-                    onchange="courts[${i}].minGapBetweenSameAthlete = parseInt(this.value) || 0">
-                <button type="button" class="cm-bin-btn-inline" onclick="deleteCourtRow(${i})" title="Remove court">✕</button>
-            </div>
-        `).join("");
-    }
     renderAgeCourts();
 }
 
@@ -822,7 +815,7 @@ async function generateEverything() {
     await loadPoomsaeDraw(); // fresh — the draw may have been redone in another tab
 
 
-    const { skippedSingleEntryCount, totalConflicts } = await buildAllBrackets({
+    await buildAllBrackets({
         categories: flatCategories.slice().sort(categorySortKey),
         // Pushed system per category; the cut-off structure is resolved again in build().
         systemKey: cat => POOMSAE_SYSTEMS[resolveSystem(cat).key].system,
@@ -845,34 +838,14 @@ async function generateEverything() {
         }),
     });
 
-    const orderingResult = generatePoomsaeCourtOrdering(generatedBrackets);
+    generatePoomsaeCourtOrdering(generatedBrackets);
     computeMatchNumbersPoomsae();
     rebuildMatchById();
     attachDrawnPoomsaeToMatches();
     const lockReport = refreshHardLockReport();
 
-    const systemsUsed = {};
-    generatedBrackets.forEach(b => {
-        const label = b.system === "cut_off" && b.cutOffStructure === "final_only" ? "cut-off (final only)" : b.system.replace(/_/g, " ").replace("cut off", "cut-off");
-        systemsUsed[label] = (systemsUsed[label] || 0) + 1;
-    });
-    // Freestyle performs its own routine — never drawn, so not "missing".
-    const undrawn = generatedBrackets.filter(b => !b.isFreestyle && !drawRowFor(b));
-    const drawNote = !poomsaeDrawLoaded
-        ? `<span style="color:#b45309;">poomsae draw couldn't be loaded — matches will have no poomsae</span>`
-        : undrawn.length === 0
-            ? `drawn poomsae attached to every category`
-            : `<span style="color:#b45309;" title="${escapeHtml(undrawn.map(b => b.categoryLabel).join("\n"))}">${undrawn.length} categor${undrawn.length === 1 ? "y has" : "ies have"} no drawn poomsae (excluded or not drawn yet)</span>`;
-    const minutesPerCourt = courts.map(c => `${escapeHtml(c.label)}: ~${Math.round((orderingResult.courtSeconds[c.id] || 0) / 60)} min`).join(", ");
-
-    showGenerationResults([
-        `${generatedBrackets.length} bracket(s) generated (${Object.entries(systemsUsed).map(([k, n]) => `${n} ${k}`).join(", ")})`,
-        `${orderingResult.placedCount} match(es) scheduled onto courts`,
-        `running time — ${minutesPerCourt}`,
-        drawNote,
-        skippedSingleEntryCount > 0 && `<span style="color:#b45309;">${skippedSingleEntryCount} categor${skippedSingleEntryCount === 1 ? "y" : "ies"} skipped (only 1 entrant, nothing to bracket)</span>`,
-        totalConflicts > 0 && `<span style="color:#b45309;">${totalConflicts} unavoidable same-club first-round pair(s)</span>`,
-    ], lockReport);
+    if (!poomsaeDrawLoaded) showFlash("The poomsae draw couldn't be loaded — matches will have no poomsae.", true);
+    showGenerationResults([], lockReport);
 }
 
 // ══════════════════════════════════════════════════════════════════

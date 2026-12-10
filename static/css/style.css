@@ -261,6 +261,121 @@ body {
     }
 }
 
+/* Links group: inline on desktop. */
+.nav-links {
+    display: flex;
+    align-items: center;
+    gap: clamp(0.75rem, 2vw, 1.5rem);
+}
+
+/* Burger — phones only. */
+.nav-burger {
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+    width: 42px;
+    height: 42px;
+    padding: 0 10px;
+    background: none;
+    border: 1px solid var(--nav-border);
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.nav-burger span {
+    display: block;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--nav-navy);
+    transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.nav-open .nav-burger span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+.nav-open .nav-burger span:nth-child(2) { opacity: 0; }
+.nav-open .nav-burger span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+
+@media (max-width: 760px) {
+    .nav-burger {
+        display: flex;
+    }
+
+    .nav-right {
+        gap: 0.5rem;
+    }
+
+    /* The links become a panel under the navbar. */
+    .nav-links {
+        display: none;
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0;
+        padding: 0.4rem 0.75rem 0.75rem;
+        background: #ffffff;
+        border-bottom: 1px solid var(--nav-border);
+        box-shadow: 0 14px 24px -12px rgb(15 23 42 / 0.25);
+        max-height: calc(100vh - 70px);
+        overflow-y: auto;
+    }
+
+    .navbar.nav-open .nav-links {
+        display: flex;
+    }
+
+    .nav-links .nav-action {
+        display: block;
+        padding: 0.8rem 0.6rem;
+        font-size: 1rem;
+        border-bottom: 1px solid #eef0f3;
+    }
+
+    /* Tournaments: no dropdown — its links listed under it. */
+    .nav-links .nav-menu-btn {
+        pointer-events: none;
+        width: 100%;
+        text-align: left;
+        color: var(--nav-muted);
+        font-size: 0.8rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        border-bottom: none;
+        padding-bottom: 0.2rem;
+    }
+
+    .nav-links .nav-menu-btn svg {
+        display: none;
+    }
+
+    .nav-links .nav-menu-list,
+    .nav-links .nav-menu:hover .nav-menu-list,
+    .nav-links .nav-menu:focus-within .nav-menu-list,
+    .nav-links .nav-menu.is-open .nav-menu-list {
+        position: static;
+        opacity: 1;
+        visibility: visible;
+        transform: none;
+        margin: 0;
+        padding: 0 0 0.4rem 0.75rem;
+        border: none;
+        box-shadow: none;
+        min-width: 0;
+        transition: none;
+    }
+
+    .nav-links .nav-menu-list::before {
+        display: none;
+    }
+
+    .nav-links .nav-menu-list a {
+        padding: 0.7rem 0.6rem;
+        font-size: 0.98rem;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .navbar {
         transition: none;
@@ -272,6 +387,12 @@ body {
     max-width: 1000px;
     margin: 2rem auto;
     padding: 0 1rem;
+}
+
+/* Pages that use the whole screen width (live queue). */
+.container.container--full {
+    max-width: none;
+    padding: 0 1.5rem;
 }
 
 /* Grid for Dashboard */
@@ -736,19 +857,6 @@ body {
     margin-top: 0;
 }
 
-.ops-message {
-    margin: 1rem 0 0;
-    padding: 0.6rem 0.9rem;
-    border-radius: 6px;
-    background: #eaf0f8;
-    color: #1c3d6b;
-    font-size: 0.9rem;
-}
-
-.ops-message.is-error {
-    background: #fbeaea;
-    color: #8a1f26;
-}
 
 .op-grid {
     display: grid;
@@ -1381,6 +1489,32 @@ body {
     color: #8a1f26;
 }
 
+.inv-type-truevar_lite {
+    background: #e8ecf8;
+    color: #2f3f7f;
+}
+
+.op-field[hidden] {
+    display: none;
+}
+
+.op-field .inv-hint {
+    margin: 0;
+    font-weight: 400;
+}
+
+.inv-key-input {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.inv-key-input input {
+    flex: 1;
+    min-width: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
 .inv-type-sim_router {
     background: #eaf0f8;
     color: #1c3d6b;
@@ -1897,15 +2031,6 @@ a.eq-name:hover {
     gap: 1rem;
 }
 
-.eq-message {
-    margin: 0 0 0.9rem;
-    font-size: 0.88rem;
-    color: #1c3d6b;
-}
-
-.eq-message.is-error {
-    color: #92400e;
-}
 
 /* ── Inventory item page: schedule ─────────────────────────────────── */
 .item-chosen {

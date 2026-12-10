@@ -8,19 +8,37 @@
 // shared with poomsae lives in /static/js/bracket-builder-common.js.
 // ════════════════════════════════════════════════════════════════════
 
-// ── Equipment state: session-local, same lifecycle as `courts` — never
-// written to Firestore, resets if you leave the page. ────────────────
-let vestInventory = {};        // key "{pssSize}-{gen}" -> count, e.g. "3-gen3": 6, "3-gen2": 4
+// ── Settings — remembered per tournament in this browser (like the
+// poomsae builder), see loadKyorugiConfig / saveKyorugiConfig. ─────────
+let courtMinGap = 3;                 // HARD LOCK: min fights between two matches of the same athlete
+let courtAgeOrder = "youngest_first";
 
-let vestGenPolicy = {};        // ageCode -> "either" | "gen2" | "gen3"
+// How each court's day is ordered:
+//   "best"        best placing — critical path first (the original scheduler)
+//   "finals_last" same, but every final runs after all other matches of its court (HARD lock)
+//   "end_in_time" categories run as compactly as possible; each should
+//                 finish within endInTimeHours of its first fight (SOFT lock)
+let orderMode = "best";
+let endInTimeHours = 3;
 
-let plexiHelmetCount = 2;      // total physical plexi helmets available
+let ageCourts = {};                  // ageCode -> [courtId] — SOFT lock: preferred courts per age division
 
-let transferBufferSeconds = 300; // time required before a vest/helmet can be reused elsewhere (walk-over + fit time)
+// Fight time per age division, overriding the category defaults (the
+// tournament's category setup): ageCode -> { roundTime?, breakTime? } as
+// "MM:SS". Stamped on every match, so it is pushed to Firebase with them.
+let fightTimes = {};
 
-let assumedRoundsPerMatch = 3; // used only to estimate match duration for equipment interval checks — see estimateMatchDurationSeconds
+// Equipment-aware scheduling is optional (niche: only needed when vests
+// run short). Off → no vest checks, no plexi routing, no gen locks.
+let useEquipment = false;
+let vestInventory = {};              // key "{pssSize}-{gen}" -> count, e.g. "3-gen3": 6, "3-gen2": 4
+let vestGenPolicy = {};              // ageCode -> "either" | "gen2" | "gen3"
+let courtEquipment = {};             // courtId -> { plexiCapable, allowedVestGen }
+let transferBufferSeconds = 300;     // before a vest can be reused on a different court (walk-over + fit time)
 
-let courtBalanceThreshold = 5; // plexi court tolerance: how many extra fights a plexi court may carry before a plexi category is sent to a non-plexi court (see assignCategoriesToCourts)
+// Fixed — not settings any more.
+const assumedRoundsPerMatch = 3;     // match duration estimate: always 3 rounds
+const courtBalanceThreshold = 5;     // a plexi category may go to a non-plexi court once plexi courts are 5+ fights heavier
 
 // ── Hard-lock state ──────────────────────────────────────────────────
 let categoryCourtPins = {};    // categoryCode -> courtId, set by dragging a match to another court (moves the whole category). Session-only.
@@ -34,18 +52,265 @@ let selectedPssHitLevelSetId = null;
 // ── Shared-builder contract (see bracket-builder-common.js) ─────────
 const HAS_REST_GAP_LOCK = true;
 const MATCH_NUMBER_PAD = 0;
+const LOCK_ISSUES_IN_BRACKETS = true; // no summary line / Hard-lock card — problems show on the bracket cards
 
+// Courts come only from the tournament's court count (set on the
+// tournament) — IDs "1".."N" = each court's TrueVAR-Core court_id.
 function newCourt(i) {
-    return { id: String(i + 1), label: `Court ${i + 1}`, vestNumbers: [], minGapBetweenSameAthlete: 3, ageOrder: "oldest_first", plexiCapable: false, allowedVestGen: "any" };
+    const id = String(i + 1);
+    const eq = courtEquipment[id] || {};
+    return {
+        id, label: `Court ${i + 1}`, vestNumbers: [],
+        minGapBetweenSameAthlete: courtMinGap, ageOrder: courtAgeOrder,
+        plexiCapable: !!eq.plexiCapable, allowedVestGen: eq.allowedVestGen || "any",
+    };
+}
+
+// Per-court values the scheduler reads, refreshed from the settings.
+function syncCourtsFromSettings() {
+    courts.forEach(c => {
+        const eq = courtEquipment[c.id] || {};
+        c.minGapBetweenSameAthlete = courtMinGap;
+        c.ageOrder = courtAgeOrder;
+        c.plexiCapable = !!eq.plexiCapable;
+        c.allowedVestGen = eq.allowedVestGen || "any";
+    });
+}
+
+const KYORUGI_CONFIG_KEY = `truevar.kyorugiBuilder.${TOURNAMENT_ID}`;
+
+function loadKyorugiConfig() {
+    try {
+        const s = JSON.parse(localStorage.getItem(KYORUGI_CONFIG_KEY) || "null");
+        if (!s || typeof s !== "object") return;
+        if (s.minGap >= 0) courtMinGap = s.minGap;
+        if (s.ageOrder === "oldest_first" || s.ageOrder === "youngest_first") courtAgeOrder = s.ageOrder;
+        if (["best", "finals_last", "end_in_time"].includes(s.orderMode)) orderMode = s.orderMode;
+        if (s.endInTimeHours > 0) endInTimeHours = s.endInTimeHours;
+        if (s.ageCourts && typeof s.ageCourts === "object") ageCourts = s.ageCourts;
+        if (s.fightTimes && typeof s.fightTimes === "object") fightTimes = s.fightTimes;
+        useEquipment = !!s.useEquipment;
+        if (s.vestInventory && typeof s.vestInventory === "object") vestInventory = s.vestInventory;
+        if (s.vestGenPolicy && typeof s.vestGenPolicy === "object") vestGenPolicy = s.vestGenPolicy;
+        if (s.courtEquipment && typeof s.courtEquipment === "object") courtEquipment = s.courtEquipment;
+        if (s.transferBufferSeconds >= 0) transferBufferSeconds = s.transferBufferSeconds;
+        if (s.pssHitLevelSetId) selectedPssHitLevelSetId = s.pssHitLevelSetId;
+    } catch (err) { /* storage unavailable or corrupt — defaults */ }
+}
+
+function saveKyorugiConfig() {
+    syncCourtsFromSettings();
+    try {
+        localStorage.setItem(KYORUGI_CONFIG_KEY, JSON.stringify({
+            minGap: courtMinGap, ageOrder: courtAgeOrder, orderMode, endInTimeHours, ageCourts, fightTimes,
+            useEquipment, vestInventory, vestGenPolicy, courtEquipment, transferBufferSeconds,
+            pssHitLevelSetId: selectedPssHitLevelSetId,
+        }));
+    } catch (err) { /* private mode — settings just won't persist */ }
+}
+
+function setCourtMinGap(value) {
+    courtMinGap = Math.max(0, parseInt(value) || 0);
+    saveKyorugiConfig();
+}
+
+function setCourtAgeOrder(value) {
+    courtAgeOrder = value === "oldest_first" ? "oldest_first" : "youngest_first";
+    saveKyorugiConfig();
+}
+
+function setOrderMode(value) {
+    orderMode = value;
+    saveKyorugiConfig();
+    renderSchedulingSettings();
+}
+
+function setEndInTimeHours(value) {
+    endInTimeHours = Math.max(0.5, parseFloat(value) || 3);
+    saveKyorugiConfig();
+}
+
+function setUseEquipment(on) {
+    useEquipment = !!on;
+    saveKyorugiConfig();
+    renderEquipmentToggle();
+    renderVestList();
+}
+
+function setCourtEquipment(courtId, field, value) {
+    courtEquipment[courtId] = { ...(courtEquipment[courtId] || {}), [field]: value };
+    saveKyorugiConfig();
+}
+
+function setVestInventory(key, value) {
+    vestInventory[key] = Math.max(0, parseInt(value) || 0);
+    saveKyorugiConfig();
+}
+
+function setVestGenPolicy(ageCode, value) {
+    vestGenPolicy[ageCode] = value;
+    saveKyorugiConfig();
+    renderVestList();
+}
+
+function setTransferBufferMinutes(value) {
+    transferBufferSeconds = Math.max(0, parseInt(value) || 0) * 60;
+    saveKyorugiConfig();
+}
+
+// ── Fight time per age division ──────────────────────────────────────
+// The category setup's round / break time of the division (all its
+// categories share it — it is set per age option).
+function defaultTimesForAge(ageCode) {
+    const cat = flatCategories.find(c => c.ageCode === ageCode);
+    return { roundTime: (cat && cat.roundTime) || "02:00", breakTime: (cat && cat.breakTime) || "01:00" };
+}
+
+// Round / break time a category's fights actually use.
+function effectiveTimes(cat) {
+    if (!cat) return { roundTime: "02:00", breakTime: "01:00" };
+    const o = fightTimes[cat.ageCode] || {};
+    return { roundTime: o.roundTime || cat.roundTime, breakTime: o.breakTime || cat.breakTime };
+}
+
+// "1:30", "01:30", "90" (seconds) -> "01:30"; "" -> "" (= default); null if invalid.
+function normalizeMinSec(value) {
+    const v = String(value || "").trim();
+    if (!v) return "";
+    let secs;
+    const m = /^(\d{1,2}):(\d{1,2})$/.exec(v);
+    if (m && parseInt(m[2]) < 60) secs = parseInt(m[1]) * 60 + parseInt(m[2]);
+    else if (/^\d+$/.test(v)) secs = parseInt(v);
+    else return null;
+    if (secs <= 0 || secs > 59 * 60) return null;
+    return `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
+}
+
+function setFightTime(ageCode, field, value) {
+    const v = normalizeMinSec(value);
+    if (v === null) {
+        showFlash("Use minutes:seconds, e.g. 1:30.", true);
+        renderFightTimes();
+        return;
+    }
+    const o = { ...(fightTimes[ageCode] || {}) };
+    if (!v || v === defaultTimesForAge(ageCode)[field]) delete o[field]; else o[field] = v;
+    if (Object.keys(o).length) fightTimes[ageCode] = o; else delete fightTimes[ageCode];
+    saveKyorugiConfig();
+    renderFightTimes();
+    if (generatedBrackets.length) showFlash("Fight time changed — generate again to apply it.");
+}
+
+function resetFightTimes(ageCode) {
+    delete fightTimes[ageCode];
+    saveKyorugiConfig();
+    renderFightTimes();
+    if (generatedBrackets.length) showFlash("Fight time changed — generate again to apply it.");
+}
+
+function renderFightTimes() {
+    const el = document.getElementById("fightTimeList");
+    if (!el) return;
+    const ages = ageDivisions();
+    const changed = ages.filter(a => fightTimes[a.code]).length;
+    document.getElementById("fightTimeSummary").textContent =
+        changed ? `${changed} division${changed === 1 ? "" : "s"} changed` : "category defaults";
+    if (ages.length === 0) { el.innerHTML = `<p class="text-muted" style="font-size:0.8rem;">No categories with entries yet.</p>`; return; }
+    el.innerHTML = ages.map(age => {
+        const def = defaultTimesForAge(age.code);
+        const o = fightTimes[age.code] || {};
+        const input = field => `
+            <input type="text" inputmode="numeric" class="bb-time-input ${o[field] ? "bb-time-input--changed" : ""}"
+                value="${escapeAttr(o[field] || def[field])}" title="Default ${escapeAttr(def[field])}"
+                onchange="setFightTime(${escapeAttr(JSON.stringify(age.code))}, '${field}', this.value)">`;
+        return `
+            <div class="bb-time-row">
+                <span class="bb-sched-age-label">${escapeHtml(age.label)}</span>
+                <label>Round ${input("roundTime")}</label>
+                <label>Break ${input("breakTime")}</label>
+                ${fightTimes[age.code]
+                    ? `<button type="button" class="btn btn-ghost btn-sm" onclick="resetFightTimes(${escapeAttr(JSON.stringify(age.code))})">Default</button>`
+                    : `<span class="text-muted" style="font-size:0.75rem;">default</span>`}
+            </div>`;
+    }).join("");
+}
+
+// ── Courts by age division (SOFT lock) ──────────────────────────────
+// -> allowed court ids, or null when the division may use any court.
+function allowedCourtIdsForAge(ageCode) {
+    const ids = (ageCourts[ageCode] || []).filter(id => courts.some(c => c.id === id));
+    return ids.length ? ids : null;
+}
+
+function toggleAgeCourt(ageCode, courtId, on) {
+    const set = new Set(ageCourts[ageCode] || []);
+    if (on) set.add(courtId); else set.delete(courtId);
+    ageCourts[ageCode] = [...set];
+    saveKyorugiConfig();
+    renderAgeCourts();
+}
+
+function ageDivisions() {
+    const seen = new Map();
+    flatCategories
+        .slice()
+        .sort((a, b) => (a.ageIndex ?? 0) - (b.ageIndex ?? 0))
+        .forEach(c => { if (c.ageCode && !seen.has(c.ageCode)) seen.set(c.ageCode, c.ageLabel || c.groupLabel || c.ageCode); });
+    return [...seen].map(([code, label]) => ({ code, label }));
+}
+
+function renderAgeCourts() {
+    const el = document.getElementById("ageCourtList");
+    const ages = ageDivisions();
+    if (ages.length === 0) { el.innerHTML = `<p class="text-muted" style="font-size:0.8rem;">No categories with entries yet.</p>`; return; }
+    if (courts.length === 0) { el.innerHTML = `<p class="text-muted" style="font-size:0.8rem;">This tournament has no courts set.</p>`; return; }
+    el.innerHTML = ages.map(age => {
+        const allowed = allowedCourtIdsForAge(age.code);
+        const chips = courts.map(c => {
+            const on = !!allowed && allowed.includes(c.id);
+            return `
+                <label class="bb-chip ${on ? "bb-chip--on" : ""}">
+                    <input type="checkbox" ${on ? "checked" : ""} onchange="toggleAgeCourt(${escapeAttr(JSON.stringify(age.code))}, ${escapeAttr(JSON.stringify(c.id))}, this.checked)">
+                    ${escapeHtml(c.label)}
+                </label>`;
+        }).join("");
+        return `
+            <div class="bb-sched-age-row">
+                <span class="bb-sched-age-label">${escapeHtml(age.label)}</span>
+                ${chips}
+                ${allowed ? "" : `<span class="text-muted" style="font-size:0.75rem;">any court</span>`}
+            </div>`;
+    }).join("");
+}
+
+function renderSchedulingSettings() {
+    document.getElementById("courtMinGapInput").value = courtMinGap;
+    document.getElementById("courtAgeOrderSelect").value = courtAgeOrder;
+    document.querySelectorAll('input[name="orderMode"]').forEach(r => { r.checked = r.value === orderMode; });
+    document.querySelectorAll(".bb-mode").forEach(el => el.classList.toggle("bb-mode--on", el.dataset.mode === orderMode));
+    const hours = document.getElementById("endInTimeHoursInput");
+    hours.value = endInTimeHours;
+    hours.disabled = orderMode !== "end_in_time";
+    renderAgeCourts();
+}
+
+function renderEquipmentToggle() {
+    document.getElementById("useEquipmentInput").checked = useEquipment;
+    document.getElementById("equipmentBody").classList.toggle("hidden", !useEquipment);
+    document.getElementById("transferBufferInput").value = Math.round(transferBufferSeconds / 60);
 }
 
 async function init() {
+    loadKyorugiConfig();
     loadCourtsLocal();  // no fetch — courts never touch Firestore
     await Promise.all([
         loadPssHitLevelSets(),
         loadPopulatedCategories(),
         BracketSheets.prepareAssets(), // logos + PDF font, so previews render synchronously
     ]);
+    renderSchedulingSettings();
+    renderFightTimes();
+    renderEquipmentToggle();
     renderCourtsList();
     renderPssHitLevelSetSelect();
     renderVestList();
@@ -58,6 +323,10 @@ async function init() {
 // possible); anything else blocks push.
 function disciplineHardLockChecks(report, labelOf) {
     const scheduled = generatedMatches.filter(m => m.status !== "walkover" && m.courtId && m.queuePosition != null);
+    // Problems also go onto their category's bracket card (report.byCategory).
+    const onCard = (categoryCode, level, text) =>
+        (report.byCategory[categoryCode] = report.byCategory[categoryCode] || []).push({ level, text });
+    const relaxedPerCategory = {};
 
     // Structure — feeder before dependent, same court
     scheduled.forEach(m => {
@@ -65,6 +334,7 @@ function disciplineHardLockChecks(report, labelOf) {
             if (!f.courtId) return;
             if (f.courtId !== m.courtId || f.queuePosition >= m.queuePosition) {
                 report.dependency.push(`${formatMatchNumber(m)} (${labelOf[m.categoryCode]}) runs before its feeder ${formatMatchNumber(f)}`);
+                onCard(m.categoryCode, "bad", `${formatMatchNumber(m)} runs before its feeder ${formatMatchNumber(f)}`);
             }
         });
     });
@@ -74,8 +344,75 @@ function disciplineHardLockChecks(report, labelOf) {
     findRestGapPairs().forEach(p => {
         const [first, later] = p.a.queuePosition <= p.b.queuePosition ? [p.a, p.b] : [p.b, p.a];
         const msg = `${formatMatchNumber(first)} → ${formatMatchNumber(later)}: ${Math.max(0, p.between)} fight(s) between, needs ${p.need}`;
-        (later.restGapRelaxed ? report.restGapRelaxed : report.restGap).push(msg);
+        if (later.restGapRelaxed) {
+            report.restGapRelaxed.push(msg);
+            relaxedPerCategory[later.categoryCode] = (relaxedPerCategory[later.categoryCode] || 0) + 1;
+        } else {
+            report.restGap.push(msg);
+            onCard(later.categoryCode, "bad", `Rest gap ${msg}`);
+            if (first.categoryCode !== later.categoryCode) onCard(first.categoryCode, "bad", `Rest gap ${msg}`);
+        }
     });
+    // COURTS BY AGE (soft) — note a category outside its preferred courts.
+    generatedBrackets.forEach(b => {
+        const cat = flatCategories.find(c => c.code === b.categoryCode);
+        const allowed = cat ? allowedCourtIdsForAge(cat.ageCode) : null;
+        if (b.courtId && allowed && !allowed.includes(b.courtId)) {
+            onCard(b.categoryCode, "note", `On ${(courtById(b.courtId) || {}).label || b.courtId}, outside the courts set for its age division`);
+        }
+    });
+
+    // FINALS LAST (hard) — no final before another match of its court.
+    if (orderMode === "finals_last") {
+        courts.forEach(c => {
+            const onCourt = scheduled.filter(m => m.courtId === c.id).sort((a, b) => a.queuePosition - b.queuePosition);
+            const lastOther = onCourt.reduce((pos, m) => (isFinalMatch(m) ? pos : Math.max(pos, m.queuePosition)), -1);
+            onCourt.filter(m => isFinalMatch(m) && m.queuePosition < lastOther).forEach(m => {
+                const text = `Final ${formatMatchNumber(m)} runs before other matches of ${c.label} — finals must be last`;
+                report.dependency.push(text);
+                onCard(m.categoryCode, "bad", text);
+            });
+        });
+    }
+
+    // END IN TIME (soft) — first to last fight of a category, estimated
+    // from each court's running time.
+    if (orderMode === "end_in_time") {
+        Object.entries(categoryTimeSpans()).forEach(([code, span]) => {
+            const hours = (span.end - span.start) / 3600;
+            if (hours > endInTimeHours) {
+                onCard(code, "note", `Takes ~${hours.toFixed(1)} h from first to last fight (target ${endInTimeHours} h)`);
+            }
+        });
+    }
+
+    // Relaxed gaps are allowed (no other order was possible) — one amber line per category.
+    Object.entries(relaxedPerCategory).forEach(([code, n]) =>
+        onCard(code, "note", `${n} match${n === 1 ? "" : "es"} with less rest than ${courtMinGap} fight${courtMinGap === 1 ? "" : "s"} — no other order possible`));
+}
+
+function isFinalMatch(m) {
+    const b = generatedBrackets.find(x => x.categoryCode === m.categoryCode);
+    return !!b && m.round === b.rounds.length;
+}
+
+// categoryCode -> { start, end } in seconds from the court's first fight,
+// each match taking its estimated duration (3 rounds + breaks + 1 min).
+function categoryTimeSpans() {
+    const spans = {};
+    courts.forEach(c => {
+        let clock = 0;
+        generatedMatches
+            .filter(m => m.status !== "walkover" && m.courtId === c.id && m.queuePosition != null)
+            .sort((a, b) => a.queuePosition - b.queuePosition)
+            .forEach(m => {
+                const end = clock + estimateMatchDurationSecondsFromMatch(m);
+                const s = spans[m.categoryCode] = spans[m.categoryCode] || { start: clock, end };
+                s.end = end;
+                clock = end;
+            });
+    });
+    return spans;
 }
 
 // Kyorugi-only match fields (vests, plexi helmets, round timing,
@@ -100,9 +437,13 @@ function disciplineEquipmentPayload() {
             minGapBetweenSameAthlete: c.minGapBetweenSameAthlete, ageOrder: c.ageOrder,
             plexiCapable: c.plexiCapable, allowedVestGen: c.allowedVestGen,
         })),
+        orderMode,
+        endInTimeHours: orderMode === "end_in_time" ? endInTimeHours : null,
+        ageCourts,
+        fightTimes,
+        useEquipment,
         vestInventory,
         vestGenPolicy,
-        plexiHelmetCount,
         transferBufferSeconds,
         assumedRoundsPerMatch,
         courtBalanceThreshold,
@@ -110,37 +451,25 @@ function disciplineEquipmentPayload() {
     };
 }
 
+// Equipment card: per court only the plexi flag and the vest-gen lock.
 function renderCourtsList() {
     const el = document.getElementById("courtsList");
     if (courts.length === 0) {
-        el.innerHTML = `<p class="text-muted" style="padding: 0.5rem 0;">No courts yet — add one below.</p>`;
+        el.innerHTML = `<p class="text-muted" style="padding: 0.5rem 0;">This tournament has no courts set.</p>`;
         return;
     }
-
-
     el.innerHTML = courts.map((c, i) => `
-        <div class="bb-court-row">
-            <input type="text" value="${escapeAttr(c.id)}" placeholder="Court ID" title="Must exactly match this court's TrueVAR-Core instance's own court_id"
-                style="font-weight: 600;" onchange="courts[${i}].id = this.value.trim()">
-            <input type="text" value="${escapeAttr(c.label)}" placeholder="Label" onchange="courts[${i}].label = this.value">
-            <input type="text" value="${(c.vestNumbers || []).join(', ')}" placeholder="Vest #s, e.g. 1, 2, 3, 4"
-                onchange="courts[${i}].vestNumbers = this.value.split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n))">
-            <input type="number" min="0" value="${c.minGapBetweenSameAthlete}" title="HARD LOCK — minimum fights between two matches of the same athlete"
-                onchange="courts[${i}].minGapBetweenSameAthlete = parseInt(this.value) || 0">
-            <select onchange="courts[${i}].ageOrder = this.value">
-                <option value="oldest_first" ${c.ageOrder === "oldest_first" ? "selected" : ""}>Oldest first</option>
-                <option value="youngest_first" ${c.ageOrder === "youngest_first" ? "selected" : ""}>Youngest first</option>
-            </select>
-            <label class="bb-plexi-check" title="Soft preference — plexi-requiring categories are assigned to this court unless it would get more than the plexi tolerance ahead of a non-plexi court. Actual helmet availability is checked separately via the helmet count.">
-                <input type="checkbox" ${c.plexiCapable ? "checked" : ""} onchange="courts[${i}].plexiCapable = this.checked">
+        <div class="bb-court-row bb-court-row--kyorugi">
+            <strong>${escapeHtml(c.label)}</strong>
+            <label class="bb-plexi-check">
+                <input type="checkbox" ${c.plexiCapable ? "checked" : ""} onchange="setCourtEquipment('${c.id}', 'plexiCapable', this.checked)">
                 Plexi
             </label>
-            <select title="Hard lock — this court can ONLY use the selected vest generation, regardless of inventory elsewhere" onchange="courts[${i}].allowedVestGen = this.value">
+            <select onchange="setCourtEquipment('${c.id}', 'allowedVestGen', this.value)">
                 <option value="any" ${c.allowedVestGen === "any" || !c.allowedVestGen ? "selected" : ""}>Any gen</option>
                 <option value="gen2" ${c.allowedVestGen === "gen2" ? "selected" : ""}>Gen2 only</option>
                 <option value="gen3" ${c.allowedVestGen === "gen3" ? "selected" : ""}>Gen3 only</option>
             </select>
-            <button type="button" class="cm-bin-btn-inline" onclick="deleteCourtRow(${i})" title="Remove court">✕</button>
         </div>
     `).join("");
 }
@@ -153,7 +482,10 @@ async function loadPssHitLevelSets() {
         const res = await fetch(`/api/sports/${TOURNAMENT_SPORT}/disciplines/${TOURNAMENT_DISCIPLINE}/pss-hit-level-sets`);
         const data = await res.json();
         pssHitLevelSets = data.sets || [];
-        selectedPssHitLevelSetId = pssHitLevelSets.length > 0 ? pssHitLevelSets[0].id : null;
+        // Keep the table remembered for this tournament, if it still exists.
+        if (!pssHitLevelSets.some(s => s.id === selectedPssHitLevelSetId)) {
+            selectedPssHitLevelSetId = pssHitLevelSets.length > 0 ? pssHitLevelSets[0].id : null;
+        }
     } catch (err) {
         console.error("Failed to load PSS hit-level sets", err);
         pssHitLevelSets = [];
@@ -177,6 +509,7 @@ function renderPssHitLevelSetSelect() {
 
 function onPssSetChange() {
     selectedPssHitLevelSetId = document.getElementById("pssSetSelect").value || null;
+    saveKyorugiConfig();
     renderVestList();
     renderVestInventory();
 }
@@ -229,16 +562,14 @@ function renderVestList() {
     const plexiMapMissing = Object.keys(currentRequiresPlexiHelmetMap()).length === 0;
     const warning = plexiMapMissing
         ? `<p style="color:#b91c1c; font-size:0.82rem; padding:0.4rem 0; border-bottom:1px solid #fecaca; margin-bottom:0.5rem;">
-             ⚠ The selected PSS set has no plexi-helmet data. Every category below will be treated as
-             NOT needing a plexi helmet, even if some really do — re-upload the PSS set with a
-             <code>requiresPlexiHelmet</code> map to fix court routing.
+             ⚠ This PSS table has no plexi-helmet data — no category will get a plexi court.
            </p>`
         : "";
     el.innerHTML = warning + flatCategories.map(c => {
         const info = vestInfoFor(c);
         const plexi = categoryRequiresPlexiHelmet(c) ? ` · <span title="Requires plexi helmet">🪖 plexi</span>` : "";
         const display = info
-            ? `PSS ${info.pssSize} · hit-level ${info.hitLevel} · gen: ${info.vestGenPolicy}${plexi}`
+            ? `PSS ${info.pssSize} · hit-level ${info.hitLevel}${useEquipment ? ` · gen: ${info.vestGenPolicy}` : ""}${plexi}`
             : `<span class="text-muted">no data</span>${plexi}`;
         return `
             <div class="bb-vest-row">
@@ -274,12 +605,12 @@ function renderVestInventory() {
             <label class="bb-field" style="flex:1;">
                 <span>gen2 count</span>
                 <input type="number" min="0" value="${vestInventory[vestKey(size, 'gen2')] || 0}"
-                    onchange="vestInventory['${vestKey(size, 'gen2')}'] = parseInt(this.value) || 0">
+                    onchange="setVestInventory('${vestKey(size, 'gen2')}', this.value)">
             </label>
             <label class="bb-field" style="flex:1;">
                 <span>gen3 count</span>
                 <input type="number" min="0" value="${vestInventory[vestKey(size, 'gen3')] || 0}"
-                    onchange="vestInventory['${vestKey(size, 'gen3')}'] = parseInt(this.value) || 0">
+                    onchange="setVestInventory('${vestKey(size, 'gen3')}', this.value)">
             </label>
         </div>
     `).join("");
@@ -298,7 +629,7 @@ function renderVestGenPolicyList() {
         return `
             <div class="bb-vest-row">
                 <span>${escapeHtml(label)} <span class="text-muted">(${escapeHtml(ageCode)})</span></span>
-                <select onchange="vestGenPolicy['${ageCode}'] = this.value; renderVestList();">
+                <select onchange="setVestGenPolicy('${ageCode}', this.value)">
                     <option value="either" ${current === "either" ? "selected" : ""}>Either</option>
                     <option value="gen2" ${current === "gen2" ? "selected" : ""}>Gen2 only</option>
                     <option value="gen3" ${current === "gen3" ? "selected" : ""}>Gen3 only</option>
@@ -319,8 +650,9 @@ function parseMinSec(str) {
 // than to double-book it.
 function estimateMatchDurationSeconds(cat) {
     if (!cat) return 180;
-    const round = parseMinSec(cat.roundTime);
-    const brk = parseMinSec(cat.breakTime);
+    const times = effectiveTimes(cat);
+    const round = parseMinSec(times.roundTime);
+    const brk = parseMinSec(times.breakTime);
     return round * assumedRoundsPerMatch + brk * (assumedRoundsPerMatch - 1) + 60; // +60s callout/prep buffer
 }
 
@@ -365,20 +697,9 @@ function courtSupportsGenPolicy(court, genPolicy) {
     return court.allowedVestGen === genPolicy;
 }
 
-function checkPlexiAvailability(tracker, start, end, courtId) {
-    const used = overlapCount(tracker.plexiIntervals, start, end, courtId);
-    return (plexiHelmetCount - used >= 2)
-        ? { ok: true }
-        : { ok: false, reason: "no plexi HELMETS free" };
-}
-
 function reserveVest(tracker, pssSize, gen, start, end, courtId) {
     const key = vestKey(pssSize, gen);
     (tracker.intervals[key] = tracker.intervals[key] || []).push({ start, end, courtId });
-}
-
-function reservePlexi(tracker, start, end, courtId) {
-    tracker.plexiIntervals.push({ start, end, courtId });
 }
 
 // Same estimate as estimateMatchDurationSeconds, read off a match's
@@ -409,6 +730,7 @@ function revalidateEquipmentAfterManualEdit() {
     });
 
     generatedMatches.forEach(m => { delete m.equipmentConflict; });
+    if (!useEquipment) return; // equipment scheduling off — nothing to check
 
     let remaining = Object.values(queues).reduce((n, q) => n + q.length, 0);
     while (remaining > 0) {
@@ -428,11 +750,6 @@ function revalidateEquipmentAfterManualEdit() {
         const end = start + duration + transferBufferSeconds;
 
         let conflict = null;
-        if (m.requiresPlexiHelmet) {
-            const plexiCheck = checkPlexiAvailability(tracker, start, end, bestCourt.id);
-            if (!plexiCheck.ok) conflict = plexiCheck.reason;
-            else reservePlexi(tracker, start, end, bestCourt.id);
-        }
         if (m.pssSize != null) {
             // Re-check the SAME generation that was already resolved
             // (falling back to "either" if none).
@@ -509,6 +826,19 @@ function recordAppearance(match, courtId, slot, appearancesByAthlete) {
     });
 }
 
+// A category's age for ordering. The schema's ageMin / ageMax can be
+// ages (12, 14) or birth years (2012, 2014) — both become an age; the
+// youngest age the division allows counts. Without numbers: ageIndex.
+const AGE_REFERENCE_YEAR = new Date().getFullYear();
+function categoryAgeValue(cat) {
+    if (!cat) return 0;
+    const ages = [cat.ageMin, cat.ageMax]
+        .map(v => parseFloat(v))
+        .filter(v => !isNaN(v))
+        .map(v => (v >= 1900 ? AGE_REFERENCE_YEAR - v : v));
+    return ages.length ? Math.min(...ages) : (cat.ageIndex ?? 0);
+}
+
 function buildCategoryMeta(brackets) {
     const meta = {};
     brackets.forEach(b => {
@@ -516,11 +846,13 @@ function buildCategoryMeta(brackets) {
         const info = cat ? vestInfoFor(cat) : null;
         const genPolicy = info ? info.vestGenPolicy : "either";
         meta[b.categoryCode] = {
-            eligibleCourtIds: courts.filter(c => info == null || courtSupportsGenPolicy(c, genPolicy)).map(c => c.id),
-            avgBirthYear: cat ? (cat.ageMin + cat.ageMax) / 2 : 0,
+            // Vest-generation court locks only matter with equipment scheduling on.
+            eligibleCourtIds: courts.filter(c => !useEquipment || info == null || courtSupportsGenPolicy(c, genPolicy)).map(c => c.id),
+            ageCode: cat ? cat.ageCode : null,
+            age: categoryAgeValue(cat),
             pssSize: info ? info.pssSize : null,
             genPolicy,
-            requiresPlexiHelmet: categoryRequiresPlexiHelmet(cat),
+            requiresPlexiHelmet: useEquipment && categoryRequiresPlexiHelmet(cat),
             durationSeconds: estimateMatchDurationSeconds(cat),
             homeCourtId: null,
         };
@@ -551,14 +883,18 @@ function assignCategoriesToCourts(brackets, categoryMeta) {
 
     free.sort((a, b) => b.count - a.count);
     free.forEach(x => {
-        const eligible = courts.filter(c => x.meta.eligibleCourtIds.includes(c.id));
+        let eligible = courts.filter(c => x.meta.eligibleCourtIds.includes(c.id));
         if (eligible.length === 0) { x.b.courtId = null; unassignable.push(x.b); return; }
+        // SOFT lock: the courts ticked for this age division, unless none of them can take it.
+        const preferred = allowedCourtIdsForAge(x.meta.ageCode);
+        if (preferred) {
+            const inPreferred = eligible.filter(c => preferred.includes(c.id));
+            if (inPreferred.length) eligible = inPreferred;
+        }
         let best = null, bestScore = Infinity;
         eligible.forEach(c => {
             let score = load[c.id];
             if (x.meta.requiresPlexiHelmet && !c.plexiCapable) score += courtBalanceThreshold;
-            const vn = c.vestNumbers || [];
-            if (x.meta.pssSize != null && vn.length > 0 && !vn.includes(x.meta.pssSize)) score += 0.5;
             if (score < bestScore) { best = c; bestScore = score; }
         });
         place(x, best);
@@ -568,12 +904,8 @@ function assignCategoriesToCourts(brackets, categoryMeta) {
 
 function checkEquipmentFor(meta, court, tracker, start) {
     const end = start + meta.durationSeconds + transferBufferSeconds;
-    if (meta.requiresPlexiHelmet) {
-        const p = checkPlexiAvailability(tracker, start, end, court.id);
-        if (!p.ok) return { ok: false, reason: p.reason };
-    }
     let resolvedGen = null;
-    if (meta.pssSize != null) {
+    if (useEquipment && meta.pssSize != null) {
         const allowedGens = (!court.allowedVestGen || court.allowedVestGen === "any") ? ["gen2", "gen3"] : [court.allowedVestGen];
         const v = checkVestAvailability(tracker, meta.pssSize, meta.genPolicy, allowedGens, start, end, court.id);
         if (!v.ok) return { ok: false, reason: v.reason };
@@ -613,24 +945,32 @@ function generateCourtOrdering(brackets) {
     brackets.forEach(b => {
         const meta = categoryMeta[b.categoryCode];
         if (!meta.homeCourtId || !pending[meta.homeCourtId]) return;
+        const single = b.rounds.flat().filter(m => m.status !== "walkover").length === 1 ? 1 : 0;
         b.rounds.forEach((round, roundIdx) => round.forEach(m => {
             if (m.status !== "walkover") {
-                pending[meta.homeCourtId].push({ match: m, meta, roundIdx, depth: b.rounds.length - 1 - roundIdx });
+                m._isFinal = roundIdx === b.rounds.length - 1; // internal — not pushed
+                pending[meta.homeCourtId].push({ match: m, meta, roundIdx, depth: b.rounds.length - 1 - roundIdx, isFinal: m._isFinal, single });
             }
         }));
     });
-    // Preference order (all SOFT): critical path, then the court's age
-    // order, then round, then a stable tie-break.
+    const ageCmp = (a, b) => (courtAgeOrder === "youngest_first" ? a.meta.age - b.meta.age : b.meta.age - a.meta.age);
+    const catCmp = (a, b) => (a.match.categoryCode === b.match.categoryCode ? 0 : a.match.categoryCode < b.match.categoryCode ? -1 : 1);
     courts.forEach(c => pending[c.id].sort((a, b) => {
+        if (orderMode === "end_in_time") {
+            // Category by category (age order), each in round order. One-fight
+            // categories go last: they can't run late themselves, and at the
+            // end of the day they are what the last big categories alternate
+            // with, so their athletes still get their rest.
+            return (a.single - b.single) || ageCmp(a, b) || catCmp(a, b) || a.roundIdx - b.roundIdx || a.match.matchNumber - b.match.matchNumber;
+        }
+        // Best placing / finals last (all SOFT): critical path, then age
+        // order, then round, then a stable tie-break.
         if (a.depth !== b.depth) return b.depth - a.depth;
-        const age = c.ageOrder === "youngest_first"
-            ? b.meta.avgBirthYear - a.meta.avgBirthYear
-            : a.meta.avgBirthYear - b.meta.avgBirthYear;
-        if (age !== 0) return age;
-        if (a.roundIdx !== b.roundIdx) return a.roundIdx - b.roundIdx;
-        if (a.match.categoryCode !== b.match.categoryCode) return a.match.categoryCode < b.match.categoryCode ? -1 : 1;
-        return a.match.matchNumber - b.match.matchNumber;
+        return ageCmp(a, b) || a.roundIdx - b.roundIdx || catCmp(a, b) || a.match.matchNumber - b.match.matchNumber;
     }));
+    // Base preference order, kept for the end-in-time re-sort below.
+    courts.forEach(c => pending[c.id].forEach((p, i) => { p.baseRank = i; }));
+    const categoryStart = {}; // categoryCode -> clock (s) of its first fight — end-in-time deadlines
 
     const tracker = makeEquipmentTracker();
     const appearances = {};
@@ -653,10 +993,21 @@ function generateCourtOrdering(brackets) {
             if (list.length === 0) continue;
             const t = slot[court.id];
 
+            // End in time (SOFT): categories already running come first,
+            // the one whose deadline is nearest first; a new category only
+            // starts when none of them has a match that may go now.
+            if (orderMode === "end_in_time") {
+                const deadline = p => (p.match.categoryCode in categoryStart ? categoryStart[p.match.categoryCode] : Infinity);
+                list.sort((a, b) => deadline(a) - deadline(b) || a.baseRank - b.baseRank);
+            }
+            // Finals last (HARD): no final while this court has other matches left.
+            const finalsBlocked = orderMode === "finals_last" && list.some(p => !p.isFinal);
+
             let restOk = -1, restOkEquip = -1, equipResult = null;
             let fallback = -1, fallbackSlack = -Infinity, fallbackInfo = null;
             for (let i = 0; i < list.length; i++) {
                 const cand = list[i];
+                if (finalsBlocked && cand.isFinal) continue;
                 const feedersDone = feederMatchesOf(cand.match, lookup)
                     .every(f => f.queuePosition != null && f.courtId === court.id);
                 if (!feedersDone) continue;
@@ -691,15 +1042,15 @@ function generateCourtOrdering(brackets) {
             if (restRelaxed) m.restGapRelaxed = { between: Math.max(0, restRelaxed.between), need: restRelaxed.need };
 
             if (equipResult) {
-                if (cand.meta.requiresPlexiHelmet) reservePlexi(tracker, equipResult.start, equipResult.end, court.id);
                 if (equipResult.resolvedGen) {
                     reserveVest(tracker, cand.meta.pssSize, equipResult.resolvedGen, equipResult.start, equipResult.end, court.id);
                     m.resolvedVestGen = equipResult.resolvedGen;
                 }
-            } else if (cand.meta.requiresPlexiHelmet || cand.meta.pssSize != null) {
+            } else if (useEquipment && cand.meta.pssSize != null) {
                 m.scheduledWithRelaxedConstraints = true; // equipment not free at this slot
             }
 
+            if (!(m.categoryCode in categoryStart)) categoryStart[m.categoryCode] = clock[court.id];
             clock[court.id] += cand.meta.durationSeconds;
             slot[court.id]++;
             remaining--;
@@ -751,6 +1102,26 @@ function courtOrderCost(order, courtId, external) {
     return cost;
 }
 
+// END IN TIME (soft): minutes by which this court's categories run past
+// the target span, scaled so that ALL of it stays below one fight of
+// missing rest — the rest gap (hard) always wins; among orders with the
+// same rest, the more compact one wins.
+function spanPenalty(order) {
+    if (orderMode !== "end_in_time") return 0;
+    const target = endInTimeHours * 3600;
+    const spans = {};
+    let clock = 0;
+    for (const m of order) {
+        const end = clock + estimateMatchDurationSecondsFromMatch(m);
+        const s = spans[m.categoryCode] = spans[m.categoryCode] || { start: clock, end };
+        s.end = end;
+        clock = end;
+    }
+    let overMinutes = 0;
+    Object.values(spans).forEach(s => { overMinutes += Math.max(0, s.end - s.start - target) / 60; });
+    return Math.min(0.9, overMinutes / 100000);
+}
+
 function improveCourtOrders(brackets, lookup) {
     const all = [];
     brackets.forEach(b => b.rounds.forEach(r => r.forEach(m => { if (m.status !== "walkover" && m.courtId) all.push(m); })));
@@ -767,10 +1138,18 @@ function improveCourtOrders(brackets, lookup) {
             (external[id] = external[id] || []).push({ slot: m.queuePosition, courtId: m.courtId });
         }));
 
-        let cost = courtOrderCost(order, court.id, external);
+        const costOf = o => courtOrderCost(o, court.id, external) + spanPenalty(o);
+        let cost = costOf(order);
         let improved = true;
+        // End in time: each pass applies only the single best move of the
+        // whole court (the same rest fix can come from several matches —
+        // take the one that keeps categories most compact). The other modes
+        // keep the original first-improvement pass.
+        const globalBest = orderMode === "end_in_time";
+        let passBest = null;
         while (improved && cost > 0 && Date.now() < deadline) {
             improved = false;
+            passBest = null;
             for (let i = 0; i < order.length && cost > 0 && Date.now() < deadline; i++) {
                 const m = order[i];
                 const rest = order.slice(0, i).concat(order.slice(i + 1));
@@ -780,18 +1159,33 @@ function improveCourtOrders(brackets, lookup) {
                 let lo = 0, hi = rest.length;
                 feederMatchesOf(m, lookup).forEach(f => { if (idx[f.matchId] != null) lo = Math.max(lo, idx[f.matchId] + 1); });
                 (dependents[m.matchId] || []).forEach(d => { if (idx[d.matchId] != null) hi = Math.min(hi, idx[d.matchId]); });
+                if (orderMode === "finals_last") {
+                    // Finals stay one block at the end of the court.
+                    const firstFinal = rest.findIndex(x => x._isFinal);
+                    if (m._isFinal) lo = Math.max(lo, firstFinal === -1 ? rest.length : firstFinal);
+                    else if (firstFinal !== -1) hi = Math.min(hi, firstFinal);
+                }
                 let bestJ = -1, bestCost = cost;
                 for (let j = lo; j <= hi; j++) {
                     if (j === i) continue;
                     const cand = rest.slice(0, j).concat([m], rest.slice(j));
-                    const c = courtOrderCost(cand, court.id, external);
+                    const c = costOf(cand);
                     if (c < bestCost) { bestCost = c; bestJ = j; }
                 }
-                if (bestJ !== -1) {
+                if (bestJ === -1) continue;
+                if (globalBest) {
+                    // Remember the best move of the whole pass, apply it after.
+                    if (!passBest || bestCost < passBest.cost) passBest = { cost: bestCost, order: rest.slice(0, bestJ).concat([m], rest.slice(bestJ)) };
+                } else {
                     order = rest.slice(0, bestJ).concat([m], rest.slice(bestJ));
                     cost = bestCost;
                     improved = true;
                 }
+            }
+            if (globalBest && passBest) {
+                order = passBest.order;
+                cost = passBest.cost;
+                improved = true;
             }
         }
         order.forEach((m, k) => { m.queuePosition = k; });
@@ -843,7 +1237,7 @@ function moveCategoryToCourt(categoryCode, courtId) {
 
     const cat = flatCategories.find(c => c.code === categoryCode);
     const info = cat ? vestInfoFor(cat) : null;
-    if (info && !courtSupportsGenPolicy(court, info.vestGenPolicy)) {
+    if (useEquipment && info && !courtSupportsGenPolicy(court, info.vestGenPolicy)) {
         showFlash(`${court.label} is locked to a vest generation ${bracket.categoryLabel} can't use.`, true);
         renderCourtColumns();
         return;
@@ -894,11 +1288,14 @@ async function generateEverything() {
         return;
     }
 
-    const { skippedSingleEntryCount, totalConflicts } = await buildAllBrackets({
+    await buildAllBrackets({
         categories: flatCategories,
         systemKey: "single_elimination",
         build: (cat, seeded) => generateSingleElimination(cat.code, seeded, WT_PLACEMENT),
         decorateMatch: (m, cat) => {
+            const times = effectiveTimes(cat); // fight-time card overrides, pushed with the match
+            m.roundTime = times.roundTime;
+            m.breakTime = times.breakTime;
             const vestInfo = vestInfoFor(cat);
             m.pssSize = vestInfo ? vestInfo.pssSize : null;
             m.hitLevel = vestInfo ? vestInfo.hitLevel : null;
@@ -915,16 +1312,7 @@ async function generateEverything() {
     rebuildMatchById();
     const lockReport = refreshHardLockReport();
 
-    const loads = courts.map(c => `${escapeHtml(c.label)}: ${orderingResult.courtLoad[c.id] || 0}`).join(", ");
-    showGenerationResults([
-        `${generatedBrackets.length} bracket(s) generated`,
-        `${orderingResult.placedCount} match(es) scheduled onto courts`,
-        `fights per court — ${loads}`,
-        skippedSingleEntryCount > 0 && `<span style="color:#b45309;">${skippedSingleEntryCount} categor${skippedSingleEntryCount === 1 ? "y" : "ies"} skipped (only 1 entrant, nothing to bracket)</span>`,
-        totalConflicts > 0 && `<span style="color:#b45309;">${totalConflicts} unavoidable same-club first-round pair(s)</span>`,
-        orderingResult.unassigned.length > 0 && `<span style="color:#b91c1c;">${orderingResult.unassigned.length} match(es) not scheduled (check vest-gen court locks)</span>`,
-        lockReport.restGapRelaxed.length > 0 && `<span style="color:#b45309;">${lockReport.restGapRelaxed.length} relaxed rest gap(s)</span>`,
-    ], lockReport);
+    showGenerationResults([], lockReport);
 }
 
 // ── Rendering: court columns with drag-and-drop ─────────────────────
@@ -949,24 +1337,15 @@ function renderCourtColumns() {
         `;
     }).join("");
 
+    // Only matches that got NO court are listed here — equipment conflicts
+    // and relaxed rest gaps are visible on the match cards themselves.
     const unassignedEl = document.getElementById("unassignedWarning");
     const unassignedMatches = generatedMatches.filter(m => m.status !== "walkover" && !m.courtId);
-    const relaxedMatches = generatedMatches.filter(m => m.scheduledWithRelaxedConstraints);
-    const restRelaxedMatches = generatedMatches.filter(m => m.restGapRelaxed);
-    const conflictMatches = generatedMatches.filter(m => m.equipmentConflict);
-    if (unassignedMatches.length > 0 || relaxedMatches.length > 0 || conflictMatches.length > 0 || restRelaxedMatches.length > 0) {
+    if (unassignedMatches.length > 0) {
         unassignedEl.classList.remove("hidden");
         const reasons = [...new Set(unassignedMatches.map(m => m.unassignedReason || "no eligible court"))];
-        unassignedEl.innerHTML = `
-            ${unassignedMatches.length > 0 ? `<p style="color:#b91c1c; font-size:0.85rem;">
-                ${unassignedMatches.length} match(es) couldn't be scheduled — ${escapeHtml(reasons.join("; "))}.</p>` : ""}
-            ${conflictMatches.length > 0 ? `<p style="color:#b91c1c; font-size:0.85rem;">
-                ${conflictMatches.length} match(es) have an equipment conflict (hover the ⚠ badge) — move the match or free up equipment nearby.</p>` : ""}
-            ${relaxedMatches.length > 0 ? `<p style="color:#b45309; font-size:0.85rem;">
-                ${relaxedMatches.length} match(es) were placed without free equipment — vest/helmet timing is not guaranteed.</p>` : ""}
-            ${restRelaxedMatches.length > 0 ? `<p style="color:#b45309; font-size:0.85rem;">
-                ${restRelaxedMatches.length} match(es) run with less rest than the court's minimum because no other order was possible on that court (see the ⚠ rest badge).</p>` : ""}
-        `;
+        unassignedEl.innerHTML = `<p style="color:#b91c1c; font-size:0.85rem;">
+                ${unassignedMatches.length} match(es) couldn't be scheduled — ${escapeHtml(reasons.join("; "))}.</p>`;
     } else {
         unassignedEl.classList.add("hidden");
     }
@@ -1085,6 +1464,14 @@ function onColumnDrop(event, columnEl) {
 
     const depError = dependencyOrderViolation(columnMatches);
     if (depError) { showFlash(depError, true); renderCourtColumns(); return; }
+    if (orderMode === "finals_last") {
+        const firstFinal = columnMatches.findIndex(isFinalMatch);
+        if (firstFinal !== -1 && columnMatches.slice(firstFinal).some(m => !isFinalMatch(m))) {
+            showFlash("Finals must stay at the end of the court.", true);
+            renderCourtColumns();
+            return;
+        }
+    }
 
     // LOCK #1 on drags: reject any drop that creates a new short rest
     // pair or makes an existing (already relaxed) one shorter.

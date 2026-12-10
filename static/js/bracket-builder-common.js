@@ -53,15 +53,6 @@ function loadCourtsLocal() {
     for (let i = 0; i < TOURNAMENT_COURT_NUM; i++) courts.push(newCourt(i));
 }
 
-function addCourtRow() {
-    courts.push(newCourt(courts.length));
-    renderCourtsList();
-}
-
-function deleteCourtRow(index) {
-    courts.splice(index, 1);
-    renderCourtsList();
-}
 
 // Loads the category schema for this tournament's sport/discipline and
 // keeps only categories that actually have registrations. Category codes
@@ -183,7 +174,7 @@ function ensureReadyToGenerate() {
         return false;
     }
     if (courts.length === 0) {
-        showFlash("Add at least one court first.", true);
+        showFlash("This tournament has no courts set — set the number of courts on the tournament first.", true);
         return false;
     }
     return true;
@@ -214,6 +205,9 @@ async function loadEntriesForCategory(cat) {
             // One per member (pairs/teams have several) — printed next to
             // the name on the bracket sheets (see bracket-sheets.js).
             associationIds: members.map(m => m.associationId || null),
+            // Birth date "MM/YY" per member — printed next to the name instead
+            // of the association ID (see bracket-sheets.js).
+            birthMonths: members.map(m => m.birthMonth || null),
         };
     });
 }
@@ -266,6 +260,7 @@ async function buildAllBrackets({ categories, systemKey, build, decorateMatch, e
             entries: seeded.map(e => ({
                 entryId: e.entryId, athleteIds: e.athleteIds, clubId: e.clubId, clubName: e.clubName,
                 country: e.country, name: e.name, seed: e.seed, associationIds: e.associationIds || [],
+                birthMonths: e.birthMonths || [],
             })),
             rounds: built.rounds,
             bracketSize: built.bracketSize,
@@ -281,11 +276,26 @@ async function buildAllBrackets({ categories, systemKey, build, decorateMatch, e
     return { skippedSingleEntryCount, totalConflicts };
 }
 
+// Pages that set LOCK_ISSUES_IN_BRACKETS = true (poomsae) get no
+// summary line and no Hard-lock card: problems are shown only on the
+// affected bracket cards (see bracketIssuesHtml).
+function lockIssuesInBrackets() {
+    return typeof LOCK_ISSUES_IN_BRACKETS !== "undefined" && LOCK_ISSUES_IN_BRACKETS;
+}
+
 // Writes the summary line (plus the hard-lock verdict) and shows results.
 function showGenerationResults(summaryParts, lockReport) {
-    document.getElementById("generateSummary").innerHTML =
-        summaryParts.filter(Boolean).map(p => `${p} · `).join("")
-        + `<strong style="color:${lockReport.ok ? "#16a34a" : "#b91c1c"};">${lockReport.ok ? "hard locks OK" : "hard-lock violations — see report"}</strong>`;
+    const summaryEl = document.getElementById("generateSummary");
+    if (lockIssuesInBrackets()) {
+        const bad = Object.values(lockReport.byCategory).filter(list => list.some(i => i.level === "bad")).length;
+        summaryEl.innerHTML = bad
+            ? `<strong style="color:#b91c1c;">${bad} categor${bad === 1 ? "y has" : "ies have"} a problem — marked red below. Push is blocked until fixed.</strong>`
+            : "";
+    } else {
+        summaryEl.innerHTML =
+            summaryParts.filter(Boolean).map(p => `${p} · `).join("")
+            + `<strong style="color:${lockReport.ok ? "#16a34a" : "#b91c1c"};">${lockReport.ok ? "hard locks OK" : "hard-lock violations — see report"}</strong>`;
+    }
 
     renderBracketsPreview();
     renderCourtColumns();
@@ -299,8 +309,18 @@ function showGenerationResults(summaryParts, lockReport) {
 // (generator, drag, or future code). Push is blocked unless report.ok.
 // ══════════════════════════════════════════════════════════════════
 function validateHardLocks() {
-    const report = { restGap: [], restGapRelaxed: [], firstRound: [], secondRound: [], categoryCourt: [], dependency: [], notes: [], ok: true };
+    const report = {
+        restGap: [], restGapRelaxed: [], firstRound: [], secondRound: [], categoryCourt: [], dependency: [], notes: [], ok: true,
+        // categoryCode -> [{ level: "bad" | "note", text }] — shown on the bracket cards
+        byCategory: {},
+    };
+    lastLockReport = report;
     if (generatedBrackets.length === 0) return report;
+    // Records a problem both in its lock list and on its category's card.
+    const flag = (list, b, text, level) => {
+        list.push(`${b.categoryLabel}: ${text}`);
+        (report.byCategory[b.categoryCode] = report.byCategory[b.categoryCode] || []).push({ level: level || "bad", text });
+    };
 
     const labelOf = {};
     generatedBrackets.forEach(b => { labelOf[b.categoryCode] = b.categoryLabel; });
@@ -311,15 +331,15 @@ function validateHardLocks() {
         const real = b.rounds.flat().filter(m => m.status !== "walkover");
         if (real.length === 0) return;
         const ids = [...new Set(real.filter(m => m.courtId).map(m => m.courtId))];
-        if (ids.length > 1) report.categoryCourt.push(`${b.categoryLabel}: split across ${ids.map(courtLabel).join(", ")}`);
+        if (ids.length > 1) flag(report.categoryCourt, b, `split across ${ids.map(courtLabel).join(", ")}`);
         const off = real.filter(m => !m.courtId);
         if (off.length > 0) {
-            report.categoryCourt.push(`${b.categoryLabel}: ${off.length} match(es) not on any court${off[0].unassignedReason ? ` (${off[0].unassignedReason})` : ""}`);
+            flag(report.categoryCourt, b, `${off.length} match(es) not on any court${off[0].unassignedReason ? ` (${off[0].unassignedReason})` : ""}`);
         }
     });
 
     // Discipline-specific locks (kyorugi: bracket order + rest gap).
-    disciplineHardLockChecks(report, labelOf);
+    disciplineHardLockChecks(report, labelOf, flag);
 
     // LOCK #2 — same-club pairs in round 1, and in round 2 (if both win),
     // vs. the best club-spread draw for the same athletes.
@@ -327,9 +347,9 @@ function validateHardLocks() {
         const clashes = b.rounds[0].filter(m => m.status !== "walkover" && sameClub(m.blue, m.red));
         const min = b.minClubClashes ?? 0;
         if (clashes.length > min) {
-            report.firstRound.push(`${b.categoryLabel}: ${clashes.length} same-club first-round pair(s), only ${min} unavoidable — use "Club spread" seeding`);
+            flag(report.firstRound, b, `${clashes.length} same-club first-round pair(s), only ${min} unavoidable — use "Club spread" seeding`);
         } else if (clashes.length > 0) {
-            report.notes.push(`${b.categoryLabel}: ${clashes.length} same-club first-round pair(s), mathematically unavoidable${b.minClashProven ? "" : " (best found — search limit reached)"}`);
+            flag(report.notes, b, `${clashes.length} same-club first-round pair(s), unavoidable${b.minClashProven ? "" : " (best found)"}`, "note");
         }
 
         // Round 2 only counts once round 1 is as good as it gets.
@@ -337,9 +357,9 @@ function validateHardLocks() {
         const r2 = round2ClubMeetings(b).length;
         const min2 = b.minRound2Clashes ?? 0;
         if (r2 > min2) {
-            report.secondRound.push(`${b.categoryLabel}: ${r2} same-club pair(s) can meet in round 2, best draw has ${min2} — use "Club spread" seeding`);
+            flag(report.secondRound, b, `${r2} same-club pair(s) can meet in round 2, best draw has ${min2} — use "Club spread" seeding`);
         } else if (r2 > 0) {
-            report.notes.push(`${b.categoryLabel}: ${r2} same-club pair(s) can meet in round 2 — too many club-mates for the draw size, best draw found`);
+            flag(report.notes, b, `${r2} same-club pair(s) can meet in round 2 — unavoidable for this draw size`, "note");
         }
     });
 
@@ -350,7 +370,7 @@ function validateHardLocks() {
 function renderHardLockReport(report) {
     const el = document.getElementById("hardLockReport");
     if (!el) return;
-    if (generatedBrackets.length === 0) { el.classList.add("hidden"); return; }
+    if (generatedBrackets.length === 0 || lockIssuesInBrackets()) { el.classList.add("hidden"); return; }
     el.classList.remove("hidden");
 
     const listOf = items => `<ul>${items.slice(0, 6).map(t => `<li>${escapeHtml(t)}</li>`).join("")}${items.length > 6 ? `<li class="text-muted">+${items.length - 6} more</li>` : ""}</ul>`;
@@ -422,18 +442,37 @@ function rebuildMatchById() {
     generatedMatches.forEach(m => { matchById[m.matchId] = m; });
 }
 
+let lastLockReport = null; // set by validateHardLocks — read by the bracket cards
+
+// Problems of one category, shown at the top of its bracket card:
+// red = blocks the push, amber = worth a look.
+function bracketIssues(b) {
+    const fromLocks = (lastLockReport && lastLockReport.byCategory[b.categoryCode]) || [];
+    const extra = typeof disciplineBracketNotes === "function" ? disciplineBracketNotes(b) : [];
+    return [...fromLocks, ...extra.map(text => ({ level: "note", text }))];
+}
+
+function bracketIssuesHtml(issues) {
+    if (!issues.length) return "";
+    return `<div class="bb-bracket-issues">${issues.map(i =>
+        `<div class="bb-bracket-issue bb-bracket-issue--${i.level}">${i.level === "bad" ? "⛔" : "⚠"} ${escapeHtml(i.text)}</div>`).join("")}</div>`;
+}
+
 function renderBracketsPreview() {
     const el = document.getElementById("bracketsPreview");
     el.innerHTML = generatedBrackets.map(b => {
+        const issues = bracketIssues(b);
+        const broken = issues.some(i => i.level === "bad");
         const previewBtn = (b.system === "single_elimination" || b.system === "cut_off")
             ? `<button type="button" class="btn btn-ghost btn-sm" onclick="openBracketPreview('${b.categoryCode}')">Preview</button>`
             : "";
         return `
-        <div class="bb-bracket-block">
+        <div class="bb-bracket-block ${broken ? "bb-bracket-block--bad" : ""}" data-category-code="${escapeAttr(b.categoryCode)}">
             <div class="bb-bracket-title-row">
                 <div class="bb-bracket-title">${escapeHtml(b.categoryLabel)} <span class="text-muted">(${b.entries.length} entries${b.system === "single_elimination" ? `, ${b.bracketSize}-slot bracket` : ""})</span></div>
                 ${previewBtn}
             </div>
+            ${bracketIssuesHtml(issues)}
             ${b.rounds.map((round, ri) => `
                 <div class="bb-round">
                     <div class="bb-round-label">${roundGroupLabel(b, ri)}</div>
@@ -597,14 +636,97 @@ async function downloadClubSheetsPDF() {
     }
 }
 
+// ══════════════════════════════════════════════════════════════════
+// SCHEDULE — one section per court/area, every performance / match on
+// it in running order: No. · Category · Round · Performer(s) · Club
+// (+ drawn poomsae when there are any). Built from the current (possibly
+// drag-adjusted) court order. Deliberately no times — the order is what
+// counts; estimated clock times would only be wrong.
+// ══════════════════════════════════════════════════════════════════
+const SCHEDULE_TIME_ZONE = "Europe/Bratislava"; // for the date line, same zone the dashboard uses
+
+function tournamentStartDate() {
+    if (!TOURNAMENT_DATE) return null;
+    const d = new Date(String(TOURNAMENT_DATE).trim().replace(" ", "T"));
+    return isNaN(d.getTime()) ? null : d;
+}
+
+
+function scheduleRows() {
+    const bracketOf = {};
+    generatedBrackets.forEach(b => { bracketOf[b.categoryCode] = b; });
+    return courts.map(c => {
+        const rows = generatedMatches
+            .filter(m => m.courtId === c.id && m.status !== "walkover")
+            .sort((a, b) => a.queuePosition - b.queuePosition)
+            .map(m => {
+                const b = bracketOf[m.categoryCode];
+                const entries = b ? b.entries : [];
+                const blue = participantLabel(entries, m.blue);
+                const red = m.red ? participantLabel(entries, m.red) : null;
+                const clubOf = p => (p && p.entryId && (entries.find(e => e.entryId === p.entryId) || {}).clubName) || "";
+                const clubs = [clubOf(m.blue), m.red ? clubOf(m.red) : ""].filter(Boolean);
+                const row = {
+                    no: formatMatchNumber(m),
+                    category: b ? b.categoryLabel : m.categoryCode,
+                    round: b ? roundGroupLabel(b, (m.round || 1) - 1) : "",
+                    performer: red ? `${blue}  vs  ${red}` : blue,
+                    club: [...new Set(clubs)].join(" / "),
+                    poomsae: (m.poomsae || []).map(p => p.name || p.key).join(" + "),
+                };
+                return row;
+            });
+        return { court: c, rows };
+    }).filter(s => s.rows.length);
+}
+
+async function downloadSchedulePDF() {
+    if (generatedMatches.length === 0) {
+        showFlash("Generate brackets first.", true);
+        return;
+    }
+    if (!window.jspdf || !window.jspdf.jsPDF) {
+        showFlash("PDF library failed to load — check your connection and try again.", true);
+        return;
+    }
+
+    const btn = document.getElementById("downloadScheduleBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Building…"; }
+    try {
+        const start = tournamentStartDate();
+        const doc = await BracketSheets.buildSchedulePdf({
+            title: TOURNAMENT_TITLE,
+            dateLine: [
+                start ? start.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: SCHEDULE_TIME_ZONE }) : "",
+                TOURNAMENT_LOCATION,
+            ].filter(Boolean).join(" · "),
+            unit: TOURNAMENT_DISCIPLINE.includes("poomsae") ? "performance" : "match",
+            sections: scheduleRows().map(s => ({ label: s.court.label || `Court ${s.court.id}`, rows: s.rows })),
+        });
+        doc.save(`${safeFileName(TOURNAMENT_TITLE, "tournament")}_schedule.pdf`);
+    } catch (err) {
+        console.error("Failed to build schedule PDF", err);
+        showFlash(err.message || "Failed to build the PDF — try again.", true);
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "Download Schedule (PDF)"; }
+    }
+}
+
 // ── Push to Firebase ─────────────────────────────────────────────
 async function pushToFirebase() {
     if (generatedBrackets.length === 0) return;
 
     const lockReport = refreshHardLockReport();
     if (!lockReport.ok) {
-        showFlash("Push blocked — fix the hard-lock violations listed in the report first.", true);
-        document.getElementById("hardLockReport").scrollIntoView({ behavior: "smooth", block: "start" });
+        showFlash("Push blocked — fix the problems marked red first.", true);
+        if (lockIssuesInBrackets()) {
+            renderBracketsPreview();
+            showView("brackets");
+            const first = document.querySelector(".bb-bracket-block--bad");
+            if (first) first.scrollIntoView({ behavior: "smooth", block: "center" });
+        } else {
+            document.getElementById("hardLockReport").scrollIntoView({ behavior: "smooth", block: "start" });
+        }
         return;
     }
 
@@ -717,12 +839,9 @@ function extractErrorDetail(body, fallback) {
     return fallback;
 }
 
+// Floating toast — see dashToast in templates/dashboard/base.html.
 function showFlash(text, isError) {
-    const el = document.getElementById("flash");
-    el.textContent = text;
-    el.className = `flash-banner ${isError ? "flash-banner--error" : ""}`;
-    el.classList.remove("hidden");
-    setTimeout(() => el.classList.add("hidden"), 3000);
+    dashToast(text, { error: isError, id: "page" });
 }
 
 function escapeHtml(str) {

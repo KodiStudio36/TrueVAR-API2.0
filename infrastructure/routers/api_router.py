@@ -6,7 +6,6 @@ from pydantic import BaseModel
 from datetime import datetime, timezone, timedelta
 from typing import Dict, List, Optional, Tuple
 from firebase_admin import firestore
-import jwt
 import os
 import secrets
 
@@ -15,7 +14,6 @@ from infrastructure.routers.inventory_router import remove_tournament_from_inven
 from usecases.case_usecase import CreateCaseUseCase
 from usecases.tournament_usecase import CreateTournamentUseCase, GetAllTournamentsUseCase, GetTournamentUseCase
 from adapters.database.firebase_tournament_repository import FirebaseTournamentRepository
-from infrastructure.firebase_client import init_firestore
 
 from infrastructure.auth_common import (
     db, JWT_SECRET, JWT_ALGORITHM, SESSION_COOKIE_NAME, EXPIRES_IN,
@@ -23,6 +21,7 @@ from infrastructure.auth_common import (
     get_admin_club_id, get_user_roles,
 )
 from infrastructure.routers.operator_auth import require_operator, remove_tournament_from_operators
+from infrastructure.pagination import decode_tournament_cursor, encode_tournament_cursor
 
 from adapters.database.firebase_scheduled_broadcast_repository import FirebaseScheduledBroadcastRepository
 from adapters.database.firebase_stream_key_repository import FirebaseStreamKeyRepository
@@ -37,14 +36,7 @@ from infrastructure.athlete_roles import (
     sport_data_of, roles_of, has_role, role_details_of, apply_roles,
 )
 
-JWT_SECRET = os.getenv("JWT_SECRET", "super-secret-app-key-change-in-production")
-JWT_ALGORITHM = "HS256"
-
-SESSION_COOKIE_NAME = "session"
-EXPIRES_IN = timedelta(days=5)
-
 router = APIRouter()
-db = init_firestore()
 
 # Dependency Injection for Repository
 def get_tournament_repo() -> FirebaseTournamentRepository:
@@ -247,12 +239,23 @@ def dashboard_endpoint(repo=Depends(get_tournament_repo)):
 def list_tournaments_paginated(
     status: str = Query("active", pattern="^(active|archived)$"),
     limit: int = Query(10, ge=1, le=50),
-    offset: int = Query(0, ge=0),
+    cursor: Optional[str] = Query(None, description="next_cursor from the previous page; omit for the first page"),
+    offset: Optional[int] = Query(None, include_in_schema=False),
     isExternalPublic: Optional[bool] = Query(None, description="Filter to publicly-listed tournaments only"),
     repo: TournamentPort = Depends(get_tournament_repo),
 ):
-    tournaments = repo.getTournamentsPaginated(
-        status=status, limit=limit, offset=offset, isExternalPublic=isExternalPublic
+    """Tournaments by date (oldest first), keyset-paginated: pass the
+    previous response's next_cursor until it is null."""
+    if offset:
+        # Offset paging was removed (Firestore bills every skipped doc). Fail
+        # loudly so an old client can't loop forever on page one.
+        raise HTTPException(status_code=400, detail="offset is no longer supported; use cursor=<next_cursor>.")
+    try:
+        pos = decode_tournament_cursor(cursor)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid cursor.")
+    tournaments, next_pos = repo.getTournamentsPage(
+        status=status, limit=limit, cursor=pos, isExternalPublic=isExternalPublic
     )
     return {
         "tournaments": [
@@ -269,8 +272,8 @@ def list_tournaments_paginated(
             }
             for t in tournaments
         ],
-        "has_more": len(tournaments) == limit,  # heuristic: a full page implies there may be another
-        "next_offset": offset + len(tournaments),
+        "has_more": next_pos is not None,
+        "next_cursor": encode_tournament_cursor(next_pos),
     }
 
 @router.get("/tournaments/{tournament_id}/categories")
@@ -308,52 +311,11 @@ def _build_roster_member(athlete_id: str, athlete: dict, sport: Optional[str]) -
     return entry
 
 
-def get_admin_club_id(user: Optional[dict]) -> Optional[str]:
-    roles = (user or {}).get("roles", {})
-    for club_id, role in roles.items():
-        if role == "ADMIN":
-            return club_id
-    return None
-
-def create_session_jwt(user_data: dict, expires_delta: timedelta) -> str:
-    to_encode = user_data.copy()
-    expire = datetime.now(timezone.utc) + expires_delta
-    to_encode.update({"exp": expire})
-    return jwt.encode(to_encode, JWT_SECRET, algorithm=JWT_ALGORITHM)
-
-
-def decode_session_jwt(token: str) -> Optional[dict]:
-    try:
-        return jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
-    except jwt.PyJWTError:
-        return None
-    except Exception:
-        return None
-
-
-def get_user_roles(uid: str) -> dict:
-    perms_docs = db.collection("user_permissions").where("uid", "==", uid).stream()
-    roles = {}
-    for doc in perms_docs:
-        data = doc.to_dict()
-        roles[data.get("clubId")] = data.get("role", "COACH")
-    return roles
-
 def get_club_sport(club_id: Optional[str]) -> Optional[str]:
     if not club_id:
         return None
     club_doc = db.collection("clubs").document(club_id).get()
     return club_doc.to_dict().get("sport") if club_doc.exists else None
-
-
-# ── FASTAPI DEPENDENCIES ──────────────────────────────────────────────────────
-
-async def get_current_user(request: Request) -> Optional[dict]:
-    session_cookie = request.cookies.get(SESSION_COOKIE_NAME)
-    if not session_cookie:
-        return None
-
-    return decode_session_jwt(session_cookie)
 
 
 def _sport_club_fields(a: dict, sport_key: Optional[str]) -> dict:
@@ -1657,6 +1619,46 @@ def generate_poomsae_draw(tournament_id: str, payload: PoomsaeDrawGenerateReques
     return {"ok": True, "draw": draw}
 
 
+class PoomsaeDrawPickRequest(BaseModel):
+    key: str     # draw row key
+    slot: str    # "round1" | "semifinal" | "final0" | "final1"
+    poomsae: str
+
+
+# TESTING ONLY — the poomsae draw page's hidden pick mode (Ctrl+Alt+Shift+J)
+# sets one slot of an already drawn row by hand. Deliberately leaves no
+# trace: the row keeps its shape, and the draw's method / generatedAt are
+# untouched. If the chosen poomsae already sits in another slot of the
+# row, the two swap, so a row's four poomsae stay all different.
+# TOS only — a hand-picked draw must never come from an ordinary operator.
+@router.put("/tournaments/{tournament_id}/poomsae-draw/pick",
+            dependencies=[Depends(require_operator("tournament:create"))])
+def pick_poomsae_draw_slot(tournament_id: str, payload: PoomsaeDrawPickRequest):
+    if payload.poomsae not in POOMSAE_NAMES:
+        raise HTTPException(status_code=400, detail="Unknown poomsae.")
+    if payload.slot not in ("round1", "semifinal", "final0", "final1"):
+        raise HTTPException(status_code=400, detail="Unknown slot.")
+
+    ref = _poomsae_draw_ref(tournament_id)
+    draw = (ref.get().to_dict() or {}).get("draw") or {}
+    row = next((r for r in draw.get("rows") or [] if r.get("key") == payload.key), None)
+    if not row:
+        raise HTTPException(status_code=404, detail="That category hasn't been drawn yet.")
+
+    final = list(row.get("final") or [None, None]) + [None, None]
+    slots = {"round1": row.get("round1"), "semifinal": row.get("semifinal"), "final0": final[0], "final1": final[1]}
+    previous = slots[payload.slot]
+    for name, value in slots.items():
+        if name != payload.slot and value == payload.poomsae:
+            slots[name] = previous  # swap instead of repeating a poomsae
+    slots[payload.slot] = payload.poomsae
+
+    row["round1"], row["semifinal"] = slots["round1"], slots["semifinal"]
+    row["final"] = [slots["final0"], slots["final1"]]
+    ref.set({"draw": draw}, merge=True)
+    return {"ok": True, "draw": draw}
+
+
 # ── Drawn poomsae → match docs ─────────────────────────────────────────
 # A draw row key is "<entryTypeCode>|<ageCode>|<beltClassCode>"; a category
 # code starts with those same codes joined by "_" (category-schema.js:
@@ -1757,7 +1759,36 @@ def get_division_roster(tournament_id: str, age_code: str):
         .collection("division_rosters").document(age_code).get()
     )
     athletes = doc.to_dict().get("athletes", {}) if doc.exists else {}
+    _add_birth_months(athletes)
     return {"tournamentId": tournament_id, "ageCode": age_code, "athletes": athletes}
+
+
+def _birth_month(athlete_data: dict) -> Optional[str]:
+    """Birth date as "MM/YY" (printed next to the name on bracket sheets)."""
+    birthday = athlete_data.get("birthday")
+    return birthday.strftime("%m/%y") if hasattr(birthday, "strftime") else None
+
+
+def _add_birth_months(athletes: dict) -> None:
+    """Stamps "birthMonth" (MM/YY) on every roster member, read from the
+    athlete docs — rosters don't store birthdays. One batched read."""
+    members = [
+        m for entries in athletes.values() if isinstance(entries, dict)
+        for entry in entries.values() if isinstance(entry, dict)
+        for m in (entry.get("members") or []) if isinstance(m, dict) and m.get("athleteId")
+    ]
+    ids = list({m["athleteId"] for m in members})
+    if not ids:
+        return
+    months = {}
+    for i in range(0, len(ids), 300):
+        refs = [db.collection("athletes").document(a) for a in ids[i:i + 300]]
+        for snap in db.get_all(refs):
+            if snap.exists:
+                months[snap.id] = _birth_month(snap.to_dict() or {})
+    for m in members:
+        if months.get(m["athleteId"]):
+            m["birthMonth"] = months[m["athleteId"]]
 
 
 @router.get("/sports/{sport}/disciplines/{discipline}/pss-hit-level-sets")

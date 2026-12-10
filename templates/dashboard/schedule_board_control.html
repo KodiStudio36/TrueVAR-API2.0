@@ -30,8 +30,6 @@ tournaments that can be added to the board
         </div>
     </div>
 
-    <div id="sb-flash" class="sb-flash hidden"></div>
-
     {# ── ON AIR ─────────────────────────────────────────────────────────── #}
     <div class="card-panel">
         <div class="sb-card-head">
@@ -399,24 +397,6 @@ tournaments that can be added to the board
         color: #dc2626;
     }
 
-    .sb-flash {
-        padding: .75rem 1rem;
-        border-radius: 10px;
-        font-size: .875rem;
-        font-weight: 600;
-    }
-
-    .sb-flash.ok {
-        background: #dcfce7;
-        color: var(--green);
-        border: 1px solid #bbf7d0;
-    }
-
-    .sb-flash.err {
-        background: #fef2f2;
-        color: #dc2626;
-        border: 1px solid #fca5a5;
-    }
 
     .sb-preview {
         position: relative;
@@ -774,13 +754,8 @@ tournaments that can be added to the board
     }
 
     // ── Utils ────────────────────────────────────────────────────────────
-    let flashTimer = null;
     function flash(text, isError) {
-        const el = document.getElementById("sb-flash");
-        el.textContent = text;
-        el.className = "sb-flash " + (isError ? "err" : "ok");
-        clearTimeout(flashTimer);
-        flashTimer = setTimeout(() => { el.className = "sb-flash hidden"; }, 7000);
+        dashToast(text, { error: isError, id: "page", duration: 7000 }); // floating toast, dashboard/base.html
     }
 
     function escapeHtml(str) {

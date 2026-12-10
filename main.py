@@ -1,3 +1,7 @@
+from dotenv import load_dotenv
+
+load_dotenv()  # before the router imports: they read the environment at import time
+
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -16,10 +20,6 @@ from infrastructure.routers.operator_auth import (
     operator_router, OperatorAuthRequiredError, OperatorForbiddenError,
 )
 from infrastructure.templates import templates
-
-from dotenv import load_dotenv
-
-load_dotenv()
 
 app = FastAPI(
     title="Clean Architecture Tournament App",

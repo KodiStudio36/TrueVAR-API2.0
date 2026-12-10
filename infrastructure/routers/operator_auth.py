@@ -53,7 +53,9 @@ _COMPETITION_PERMISSIONS = {
 
 # None = wildcard (all permissions). TOS "can do anything" — including the
 # TOS-only permissions nobody else is given: "operator:manage",
-# "tournament:create", "drafts:manage" and "inventory:manage".
+# "tournament:create" (also gates Split into Days), "drafts:manage",
+# "inventory:manage", "marketing:manage" (Social Media Results) and
+# "downloads:restricted" (TOS-only installers on /dashboard/downloads).
 # TRO / TAO: see tournaments, run the venue schedule board — nothing else.
 # TRV: see the dashboard and tournaments — read only.
 ROLE_PERMISSIONS: Dict[str, Optional[set]] = {

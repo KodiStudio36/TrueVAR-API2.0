@@ -6,7 +6,6 @@
     <span class="inv-total">{{ total }} item{{ "s" if total != 1 }}</span>
     <button type="button" class="text-link link-button" id="inv-open-add">+ Add item</button>
 </div>
-<p id="inv-message" class="ops-message" role="status" hidden></p>
 
 {% macro item_card(i) %}
 <div class="inv-card">
@@ -23,7 +22,7 @@
         <a class="inv-name" href="/dashboard/inventory/{{ i.id }}">{{ i.name or "Unnamed" }}</a>
         <span class="inv-type inv-type-{{ i.type }}">{{ i.typeLabel }}</span>
 
-        {% if i.isCase %}
+        {% if i.isLicensed %}
         <div class="inv-key">
             <span class="inv-key-label">Licence key</span>
             <code>{{ i.id }}</code>
@@ -55,10 +54,26 @@
 </div>
 {% endmacro %}
 
+{# TrueVAR Lite licences (TLs) are many: hidden until "Show TLs" next to the
+TrueVAR Case section, like TOOs / TRVs on the operators page. #}
+{% set lite = groups | selectattr("type", "equalto", lite_type) | first %}
 <div id="inv-sections">
     {% for g in groups %}
-    {% if g.members or g.type not in ("other", "unknown") %}
-    <div class="list-divider"><span>{{ g.label }} ({{ g.members | length }})</span></div>
+    {% if g.type == lite_type %}
+    <div class="lazy-section" id="inv-lite-section" hidden>
+        <div class="list-divider"><span>{{ g.label }} ({{ g.members | length }})</span></div>
+        {% if g.members %}
+        <div class="inv-grid">
+            {% for i in g.members %}{{ item_card(i) }}{% endfor %}
+        </div>
+        {% else %}
+        <p class="op-group-empty">No TrueVAR Lite licences yet.</p>
+        {% endif %}
+    </div>
+    {% elif g.members or g.type not in ("other", "unknown") %}
+    <div class="list-divider"><span>{{ g.label }} ({{ g.members | length }}){% if g.type == case_type and lite %}
+            <button type="button" class="text-link link-button op-divider-action" id="inv-show-lite"
+                aria-controls="inv-lite-section">Show TLs ({{ lite.members | length }})</button>{% endif %}</span></div>
     {% if g.members %}
     <div class="inv-grid">
         {% for i in g.members %}{{ item_card(i) }}{% endfor %}
@@ -85,6 +100,18 @@
         </label>
         <p class="inv-hint" id="inv-type-hint" hidden></p>
 
+        <div class="op-field" id="inv-key-field" hidden>
+            <label for="inv-key">Licence key</label>
+            <div class="inv-key-input">
+                <input type="text" id="inv-key" maxlength="64" autocomplete="off" spellcheck="false"
+                    pattern="[A-Za-z0-9_\-]{6,64}">
+                <button type="button" class="text-link link-button" id="inv-key-new"
+                    title="Generate another key">↻ New</button>
+            </div>
+            <span class="inv-hint">Generated for you — change it if you need a specific key (e.g. for testing).
+                It can't be changed after the item is added.</span>
+        </div>
+
         <label class="op-field">Name
             <input type="text" id="inv-name" maxlength="120" required placeholder="e.g. Teltonika RUT240 #2">
         </label>
@@ -109,15 +136,15 @@
 
 <script>
     (function () {
-        const CASE_TYPE = {{ case_type | tojson
-    }};
+        const CASE_TYPE = {{ case_type | tojson }};
+        const LITE_TYPE = {{ lite_type | tojson }};
+        const LICENSED = {{ licensed_types | tojson }};
+        const DEFAULT_PHOTOS = {{ default_photos | tojson }};
 
     // ?msg=… (e.g. after deleting an item on its page)
     const params = new URLSearchParams(location.search);
     if (params.get("msg")) {
-        const msg = document.getElementById("inv-message");
-        msg.textContent = params.get("msg");
-        msg.hidden = false;
+        dashToast(params.get("msg"));
         history.replaceState({}, "", location.pathname);
     }
 
@@ -131,6 +158,17 @@
         setTimeout(() => { copy.textContent = "Copy"; }, 1500);
     });
 
+    // ── TrueVAR Lite licences: hidden until asked for ─────────────
+    const showLite = document.getElementById("inv-show-lite");
+    if (showLite) {
+        const section = document.getElementById("inv-lite-section");
+        const label = showLite.textContent.replace(/^Show /, "");
+        showLite.addEventListener("click", () => {
+            section.hidden = !section.hidden;
+            showLite.textContent = `${section.hidden ? "Show" : "Hide"} ${label}`;
+        });
+    }
+
     // ── Add dialog ────────────────────────────────────────────────
     const overlay = document.getElementById("inv-overlay");
     const form = document.getElementById("inv-form");
@@ -142,6 +180,16 @@
     const submit = document.getElementById("inv-submit");
     const hint = document.getElementById("inv-type-hint");
     const errorEl = document.getElementById("inv-error");
+    const keyField = document.getElementById("inv-key-field");
+    const keyEl = document.getElementById("inv-key");
+
+    // Same shape as a Firestore auto-ID (what the server generates).
+    function newKey() {
+        const abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+        const bytes = crypto.getRandomValues(new Uint8Array(20));
+        return Array.from(bytes, b => abc[b % abc.length]).join("");
+    }
+    document.getElementById("inv-key-new").addEventListener("click", () => { keyEl.value = newKey(); });
 
     // Same rule as the server: http(s) link, or a site path ("static/…" gets a leading "/").
     function photoSrc(url) {
@@ -156,16 +204,33 @@
     }
     function updateHint() {
         hint.textContent = typeEl.value === CASE_TYPE
-            ? "A licence key is generated for the case — you'll see it on its page."
+            ? "The licence key goes into the case."
+            : typeEl.value === LITE_TYPE
+            ? "A licence for the TrueVAR Lite Windows app — it works only in that app. Add it to a tournament on the tournament's page (Equipment)."
             : "";
         hint.hidden = !hint.textContent;
+        keyField.hidden = !LICENSED.includes(typeEl.value);
+        if (!keyField.hidden && !keyEl.value) keyEl.value = newKey();
+    }
+    // The photo follows the type while it is still the type's default.
+    let lastDefaultPhoto = "";
+    function updateDefaultPhoto() {
+        const current = photoEl.value.trim();
+        if (!current || current === lastDefaultPhoto) {
+            photoEl.value = DEFAULT_PHOTOS[typeEl.value] || "";
+            updatePreview();
+        }
+        lastDefaultPhoto = DEFAULT_PHOTOS[typeEl.value] || "";
     }
 
     function openDialog() {
         form.reset();
         errorEl.hidden = true;
         submit.disabled = false;
+        keyEl.value = "";
+        lastDefaultPhoto = "";
         updateHint();
+        updateDefaultPhoto();
         updatePreview();
         overlay.hidden = false;
         nameEl.focus();
@@ -177,13 +242,21 @@
     document.getElementById("inv-cancel").addEventListener("click", closeDialog);
     overlay.addEventListener("click", e => { if (e.target === overlay) closeDialog(); });
     document.addEventListener("keydown", e => { if (e.key === "Escape" && !overlay.hidden) closeDialog(); });
-    typeEl.addEventListener("change", updateHint);
+    typeEl.addEventListener("change", () => { updateHint(); updateDefaultPhoto(); });
     photoEl.addEventListener("input", updatePreview);
 
     form.addEventListener("submit", async (e) => {
         e.preventDefault();
         const name = nameEl.value.trim();
         if (!name) { nameEl.focus(); return; }
+        const licensed = LICENSED.includes(typeEl.value);
+        const licenseKey = licensed ? keyEl.value.trim() : "";
+        if (licensed && !/^[A-Za-z0-9_-]{6,64}$/.test(licenseKey)) {
+            errorEl.textContent = "Licence key: 6–64 characters, letters, digits, - and _ only.";
+            errorEl.hidden = false;
+            keyEl.focus();
+            return;
+        }
         submit.disabled = true;
         errorEl.hidden = true;
         try {
@@ -194,6 +267,7 @@
                     type: typeEl.value, name,
                     description: descEl.value.trim() || null,
                     photoUrl: photoEl.value.trim() || null,
+                    licenseKey: licenseKey || null,
                 }),
             });
             const data = await res.json().catch(() => ({}));

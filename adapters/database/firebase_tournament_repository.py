@@ -1,12 +1,10 @@
 from datetime import datetime, timezone
-from typing import List, Optional
-from datetime import datetime
+from typing import List, Optional, Tuple
 import logging
 
-from domain.ports.tournament_port import TournamentPort
 from google.cloud.firestore import Client
 from domain.entities import Tournament
-from domain.ports.tournament_port import TournamentPort
+from domain.ports.tournament_port import TournamentCursor, TournamentPort
 
 from firebase_admin import db as rtdb  # Realtime Database, separate from Firestore
 
@@ -72,33 +70,42 @@ class FirebaseTournamentRepository(TournamentPort):
         data = doc_ref.to_dict()
         return Tournament.fromJson(doc_ref.id, data)
 
-    def getTournamentsPaginated(
-        self, status: str, limit: int = 10, offset: int = 0,
-        isExternalPublic: Optional[bool] = None,
-    ) -> List[Tournament]:
-        query = self.db.collection("tournaments").where("status", "==", status)
+    def _status_query(self, status: str, isExternalPublic: Optional[bool], newest_first: bool):
+        direction = "DESCENDING" if newest_first else "ASCENDING"
+        query = self.collection.where("status", "==", status)
         if isExternalPublic is not None:
             query = query.where("isExternalPublic", "==", isExternalPublic)
-        query = query.order_by("dateTime").offset(offset).limit(limit)
+        # __name__ breaks ties between same-dateTime tournaments so a cursor
+        # never skips or repeats one. Uses the same composite indexes as
+        # ordering by dateTime alone. Docs without dateTime are left out.
+        return query.order_by("dateTime", direction=direction).order_by("__name__", direction=direction)
 
-        docs = query.stream()
-        return [Tournament.fromJson(doc.id, doc.to_dict()) for doc in docs]
-
-    def getTournamentsCursorPaginated(
-        self, status: str, limit: int = 20,
-        cursor_date_time: Optional[datetime] = None, cursor_id: Optional[str] = None,
+    def getTournamentsByStatus(
+        self, status: str, isExternalPublic: Optional[bool] = None, newest_first: bool = False,
     ) -> List[Tournament]:
-        query = (
-            self.collection
-            .where("status", "==", status)
-            .order_by("dateTime", direction="DESCENDING")
-            .order_by("__name__", direction="DESCENDING")
-            .limit(limit)
-        )
-        if cursor_date_time is not None and cursor_id is not None:
-            query = query.start_after({"dateTime": cursor_date_time, "__name__": self.collection.document(cursor_id)})
-        docs = query.stream()
+        """Every tournament with this status in ONE streamed query — each
+        doc is read once (offset paging re-billed every skipped doc)."""
+        docs = self._status_query(status, isExternalPublic, newest_first).stream()
         return [Tournament.fromJson(doc.id, doc.to_dict()) for doc in docs]
+
+    def getTournamentsPage(
+        self, status: str, limit: int = 10, cursor: Optional[TournamentCursor] = None,
+        isExternalPublic: Optional[bool] = None, newest_first: bool = False,
+    ) -> Tuple[List[Tournament], Optional[TournamentCursor]]:
+        """One page, keyset-paginated. `cursor` is the (dateTime, id) of the
+        last tournament of the previous page; the returned cursor is None
+        when there is nothing after this page (one extra doc is fetched to
+        know that for sure)."""
+        query = self._status_query(status, isExternalPublic, newest_first)
+        if cursor is not None:
+            query = query.start_after({"dateTime": cursor[0], "__name__": cursor[1]})
+        docs = list(query.limit(limit + 1).stream())
+        page, more = docs[:limit], len(docs) > limit
+        next_cursor = None
+        if more and page:
+            last = page[-1]
+            next_cursor = ((last.to_dict() or {}).get("dateTime"), last.id)
+        return [Tournament.fromJson(d.id, d.to_dict()) for d in page], next_cursor
 
     def setTournamentStatus(self, tournament_id: str, status: str) -> None:
         self.collection.document(tournament_id).update({"status": status})

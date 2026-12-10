@@ -7,7 +7,6 @@
         title="Copy the current name, email and photo from each user's account">Refresh profiles</button>
     <button type="button" class="text-link link-button" id="open-add">+ Add operator</button>
 </div>
-<p id="ops-message" class="ops-message" role="status" hidden></p>
 
 {% macro op_card(o) %}
 <div class="op-card{% if not o.active %} is-inactive{% endif %}" data-uid="{{ o.uid }}" data-role="{{ o.role }}">
@@ -113,13 +112,10 @@ their own section. #}
 
 <script>
     (function () {
-        const msg = document.getElementById("ops-message");
         const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
         function show(text, isError) {
-            msg.textContent = text;
-            msg.classList.toggle("is-error", !!isError);
-            msg.hidden = false;
+            dashToast(text, { error: isError, id: "page" }); // floating toast, dashboard/base.html
         }
 
         async function api(method, url, body) {

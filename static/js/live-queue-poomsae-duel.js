@@ -236,10 +236,30 @@ function roundRobinWinnerText(m) {
     return statusInfo(m)[1];
 }
 
-function buildRoundRobinSheet(categoryCode, label) {
+// opts.blank → only the bouts with their athletes, no scores / standings
+// (📄 PDFs for print).
+function buildRoundRobinSheet(categoryCode, label, opts) {
     const matches = duelMatchesOf(categoryCode).sort((a, b) =>
         (a.queuePosition ?? 0) - (b.queuePosition ?? 0) || (a.displayNumber ?? 0) - (b.displayNumber ?? 0));
     if (matches.length === 0) return null;
+    if (opts && opts.blank) {
+        return {
+            label,
+            subtitle: "Round robin",
+            sections: [{
+                heading: "Bouts",
+                columns: [
+                    { label: "Match" }, { label: "Blue", align: "left" }, { label: "Score" },
+                    { label: "Red", align: "left" }, { label: "Score" }, { label: "Winner", align: "left" },
+                ],
+                rows: matches.map(m => [
+                    m.displayNumber != null ? String(m.displayNumber) : "—",
+                    { text: participantLabel(m.blue), bold: true }, "",
+                    { text: participantLabel(m.red), bold: true }, "", "",
+                ]),
+            }],
+        };
+    }
     const finished = matches.every(roundRobinBoutOver);
     const score = (c) => (duelScore(c) != null ? poomsaeScoreText(duelScore(c)) : "—");
 
@@ -288,9 +308,9 @@ const RoundRobinSheets = {
     kind: "round_robin_sheet",
     title: "Round robin",
     fileSuffix: "round_robin",
-    collect: (bracketDocs) => roundRobinDocs(bracketDocs).map(doc => {
+    collect: (bracketDocs, opts) => roundRobinDocs(bracketDocs).map(doc => {
         const label = doc.categoryLabel || resolveCategoryLabel(doc.categoryCode);
-        const page = buildRoundRobinSheet(doc.categoryCode, label);
+        const page = buildRoundRobinSheet(doc.categoryCode, label, opts);
         return page ? { code: doc.categoryCode, label, page } : null;
     }).filter(Boolean),
     print: (items) => printPoomsaeSheets(items.map(i => i.page)),
