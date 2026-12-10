@@ -1,102 +1,171 @@
 {% extends "base.html" %}
 {% import "_contact.html" as contact %}
+{% set v = view %}
+{% set info = v.info %}
+
+{% block title %}{{ v.title }} — TrueVAR{% endblock %}
+
+{% block head_extra %}
+<meta name="description" content="{{ v.description }}">
+<link rel="canonical" href="{{ page_url }}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TrueVAR">
+<meta property="og:title" content="{{ v.title }}">
+<meta property="og:description" content="{{ v.description }}">
+<meta property="og:url" content="{{ page_url }}">
+<meta property="og:image" content="{{ og_image }}">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="{{ v.title }}">
+<meta name="twitter:description" content="{{ v.description }}">
+<link rel="stylesheet" href="/static/css/tournament-public.css">
+{% endblock %}
+
+{% macro tba(value) %}{% if value %}{{ value }}{% else %}<span class="t-tba">To be announced</span>{% endif %}{% endmacro %}
+
 {% block content %}
 
-<div style="margin-bottom: 8rem;">
-    <a href="/" class="text-muted" style="font-size: 0.95rem; text-decoration: none;">&larr; All tournaments</a>
+{# Status line the server renders first; the page script keeps it live
+(countdown, "full", deadline passing while the page is open). #}
+{% set phase_text = {
+    "open": ("Registration open", "Closes " ~ v.deadline.label if v.deadline else "No registration deadline set"),
+    "closing": ("Registration closes soon", "Closes " ~ v.deadline.label if v.deadline else ""),
+    "closed": ("Registration closed", "Competition starts " ~ v.start.label ~ ", " ~ v.start.time ~ " " ~ v.start.tz if v.start else ""),
+    "today": ("Competition day", "Starts at " ~ v.start.time ~ " " ~ v.start.tz if v.start else ""),
+    "finished": ("Tournament finished", "Held on " ~ v.start.label if v.start else ""),
+    "external": ("Registration on another site", "This tournament takes registrations outside TrueVAR."),
+    "none": ("Registration isn't open on TrueVAR", "Check back later or contact the organiser."),
+} %}
 
-    <div style="margin-top: 0.85rem;">
-        <span class="tag tag-navy">{{ tournament.sport | default('Multi-Sport') }}</span>
-        <h2 style="margin-top: 0.75rem;">{{ tournament.title }}</h2>
-        <p class="text-muted" style="font-size: 1rem; margin-top: 0.4rem;">
-            {{ tournament.location | default('TBD') }} &middot;
-            {{ (tournament.dateTime.strftime("%d %b %Y, %H:%M") ~ " UTC") if tournament.dateTime else 'Date TBD' }}
-        </p>
+<a href="/" class="t-back">&larr; All tournaments</a>
 
-        {# Add-on links under the header: plain, clearly labelled buttons on
-        their own line (easy to find), small and neutral so they don't pull
-        focus from the categories.
-        Draws, brackets & schedules → WhatsApp community; only while
-        registration is open on this site (isRegistrationOpen)
-        YouTube → the tournament's playlist, when it has one #}
-        {% set show_community = tournament.isRegistrationOpen and contact.whatsapp_community %}
-        {% if show_community or tournament.playlistId %}
-        <div class="head-links">
-            {% if show_community %}
-            <a class="head-link" href="{{ contact.whatsapp_community }}" target="_blank" rel="noopener">
-                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-                    <path fill="#25d366"
-                        d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2c-1.5 0-3-.4-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.4.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 2.9 2.9 0 0 0-.9 2.2 5 5 0 0 0 1.1 2.7 11.4 11.4 0 0 0 4.4 3.9c1.6.7 2.3.7 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z" />
-                </svg>
+<header class="t-hero t-reveal" style="--disc: {{ v.color }};">
+    <div class="t-stub" {% if v.start %}aria-label="{{ v.start.label }}, {{ v.start.time }} {{ v.start.tz }}" {% endif %}>
+        {% if v.start %}
+        <span class="t-stub-wd">{{ v.start.weekday }}</span>
+        <span class="t-stub-day">{{ v.start.day }}</span>
+        <span class="t-stub-my">{{ v.start.month }} {{ v.start.year }}</span>
+        <span class="t-stub-time">{{ v.start.time }}<small>{{ v.start.tz }}</small></span>
+        {% else %}
+        <span class="t-stub-wd">Date</span>
+        <span class="t-stub-day t-stub-tbd">TBD</span>
+        {% endif %}
+    </div>
+
+    <div class="t-hero-main">
+        <div class="t-kicker">
+            <span class="t-disc-dot" aria-hidden="true"></span>
+            <span>{{ v.sport or "Tournament" }}{% if v.discipline %} · {{ v.discipline }}{% endif %}</span>
+            {% if v.split and v.split.day %}<span class="t-daytag">Day {{ v.split.day }} of {{ v.split.days }}</span>{% endif %}
+        </div>
+
+        <h1 class="t-title">{{ v.title }}</h1>
+
+        <ul class="t-facts">
+            <li>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+                {% if info.venue %}{{ info.venue }}, {% endif %}{{ v.location }}
+            </li>
+            {% if v.start %}
+            <li>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                {{ v.start.label }}, {{ v.start.time }} {{ v.start.tz }}
+            </li>
+            {% endif %}
+            {% if v.courts %}
+            <li>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1"/><path d="M12 5v14M3 12h18"/></svg>
+                {{ v.courts }}
+            </li>
+            {% endif %}
+            {% if v.stream %}
+            <li>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="3"/><path d="m10 9.5 4.5 2.5-4.5 2.5z"/></svg>
+                Streamed live
+            </li>
+            {% endif %}
+        </ul>
+
+        <div class="t-actions">
+            {% if v.start %}
+            <details class="t-cal">
+                <summary class="t-action">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+                    Add to calendar
+                </summary>
+                <div class="t-cal-menu">
+                    <a href="{{ v.calendar.google }}" target="_blank" rel="noopener">Google Calendar</a>
+                    <a href="/tournaments/{{ tournament.id }}/calendar.ics" download>Apple / Outlook (.ics)</a>
+                </div>
+            </details>
+            {% endif %}
+            {% if tournament.isRegistrationOpen and contact.whatsapp_community %}
+            <a class="t-action t-action--wa" href="{{ contact.whatsapp_community }}" target="_blank" rel="noopener">
+                <svg viewBox="0 0 24 24" aria-hidden="true" class="t-fill"><path fill="#25d366" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2c-1.5 0-3-.4-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.4.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 2.9 2.9 0 0 0-.9 2.2 5 5 0 0 0 1.1 2.7 11.4 11.4 0 0 0 4.4 3.9c1.6.7 2.3.7 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg>
                 Draws, brackets &amp; schedules
             </a>
             {% endif %}
             {% if tournament.playlistId %}
-            <a class="head-link head-link--yt"
-                href="https://www.youtube.com/playlist?list={{ tournament.playlistId | urlencode }}" target="_blank"
-                rel="noopener">
-                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-                    <path fill="#e00000"
-                        d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8Z" />
-                    <path fill="#fff" d="M9.8 15.1V8.9L15.6 12l-5.8 3.1Z" />
-                </svg>
+            <a class="t-action t-action--yt" href="https://www.youtube.com/playlist?list={{ tournament.playlistId | urlencode }}" target="_blank" rel="noopener">
+                <svg viewBox="0 0 24 24" aria-hidden="true" class="t-fill"><path fill="#e00000" d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8Z"/><path fill="#fff" d="M9.8 15.1V8.9L15.6 12l-5.8 3.1Z"/></svg>
                 Watch live &amp; replays
             </a>
             {% endif %}
         </div>
+
+        {% if v.split %}
+        <nav class="t-days" aria-label="Tournament days">
+            {% for d in v.split.list %}
+            {% if d.current %}<span class="t-day is-current" aria-current="page">Day {{ d.day }}</span>
+            {% else %}<a class="t-day" href="/tournaments/{{ d.id }}">Day {{ d.day }}</a>{% endif %}
+            {% endfor %}
+        </nav>
         {% endif %}
     </div>
+</header>
 
-</div>
-
-<!-- ── EXTERNAL REGISTRATION BANNER ────────────────────────────────── -->
-{# Shown only when this tournament is NOT taking registrations in-app.
-Requires the domain entity passed in as `tournament` to expose both
-isRegistrationOpen and settings.externalRegistrationUrl (see
-tournament_router.py's create/update endpoints, which write both onto
-tournaments/{id} and tournaments/{id}.settings respectively). #}
-{% if not tournament.isRegistrationOpen and tournament.settings.externalRegistrationUrl %}
-<div class="panel"
-    style="padding: 1rem 1.25rem; margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; background: var(--blue-bg); border: 1px solid var(--border);">
-    <div>
-        <div style="font-weight: 600;">Registration for this tournament happens on another site.</div>
-        <p class="text-muted" style="font-size: 0.88rem; margin-top: 0.2rem;">
-            This tournament isn't taking registrations here — use the link below.
-        </p>
+<section class="t-status t-reveal" id="statusBar" data-phase="{{ v.phase }}" aria-live="polite">
+    <span class="t-status-dot" aria-hidden="true"></span>
+    <div class="t-status-text">
+        <strong id="statusTitle">{{ phase_text[v.phase][0] }}</strong>
+        <span id="statusDetail">{{ phase_text[v.phase][1] }}</span>
     </div>
-    <a href="{{ tournament.settings.externalRegistrationUrl }}" target="_blank" rel="noopener noreferrer"
-        class="btn btn-primary" style="text-decoration: none; white-space: nowrap;">
-        Go to Registration ↗
-    </a>
-</div>
-{% endif %}
-
-<!-- ── CATEGORIES ──────────────────────────────────────────────────── -->
-{% if tournament.isRegistrationOpen %}
-<div style="margin-bottom: clamp(1.75rem, 6vw, 3rem);">
-    <div
-        style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.5rem;">
-        <h3>Categories</h3>
-        <div style="display: flex; align-items: center; gap: 0.85rem; flex-wrap: wrap;">
-            <span id="categoryCount" class="text-muted" style="font-size: 0.9rem;"></span>
-            <button type="button" class="btn btn-secondary" style="padding: 0.4rem 0.9rem; font-size: 0.85rem;"
-                onclick="openClubsOverlay()">
-                View All Clubs &amp; Athletes
-            </button>
+    <span class="t-status-clock" id="statusClock" hidden></span>
+    {% if v.phase == "external" or (not tournament.isRegistrationOpen and v.externalUrl) %}
+    <a href="{{ v.externalUrl }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary t-status-cta">Go to registration ↗</a>
+    {% endif %}
+    {% if tournament.isRegistrationOpen and v.maxEntries %}
+    <div class="t-capacity" id="capacity">
+        <div class="t-capacity-bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{ v.maxEntries }}" id="capacityBar">
+            <span id="capacityFill"></span>
         </div>
+        <span class="t-capacity-label" id="capacityLabel">– / {{ v.maxEntries }} entries</span>
     </div>
-    <p class="text-muted" style="font-size: 0.95rem; margin-top: -0.3rem; margin-bottom: 1.1rem;">
-        For club owners. Search for an athlete and register them — age, gender, belt class, para class and
-        (where more than one applies) eligible age division are resolved automatically. Para categories accept
-        only athletes flagged as para athletes. Only brackets with registered athletes are listed.
-    </p>
+    {% endif %}
+</section>
 
+<!-- ── TABS: categories | documents ────────────────────────────────── -->
+{# Tabs only while registration runs here; otherwise Documents shows on
+its own. #hash in the URL (#categories / #documents) picks the tab. #}
+{% if tournament.isRegistrationOpen %}
+<div class="t-tabs t-reveal" role="tablist" aria-label="Tournament sections">
+    <button type="button" class="t-tab" role="tab" id="tab-categories" aria-controls="panel-categories"
+        aria-selected="true" onclick="showTab('categories')">
+        Categories <span class="t-tab-n" id="categoryCount"></span>
+    </button>
+    <button type="button" class="t-tab" role="tab" id="tab-documents" aria-controls="panel-documents"
+        aria-selected="false" tabindex="-1" onclick="showTab('documents')">
+        Documents{% if v.documents %} <span class="t-tab-n">{{ v.documents | length }}</span>{% endif %}
+    </button>
+</div>
+
+<div class="t-panel" id="panel-categories" role="tabpanel" aria-labelledby="tab-categories">
+<section id="categories">
     <div id="categoriesContainer">
         <div class="panel" style="padding: clamp(0.9rem, 3vw, 1.5rem);">
             <p class="text-muted">Loading categories…</p>
         </div>
     </div>
-</div>
+</section>
 
 <!-- ── REGISTRATION MODAL ──────────────────────────────────────────── -->
 <div id="registerOverlay" class="hidden"
@@ -104,9 +173,9 @@ tournaments/{id} and tournaments/{id}.settings respectively). #}
     <div class="panel" style="padding: 2rem; max-width: 520px; width: 100%; max-height: 85vh; overflow-y: auto;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
             <h3 style="margin: 0;">Register</h3>
-            <a href="/athletes/new" class="btn btn-secondary"
+            <a href="/athletes/new" target="_blank" rel="noopener" title="Opens in a new tab — come back here and search for the new athlete" class="btn btn-secondary"
                 style="font-size: 0.8rem; padding: 0.3rem 0.75rem; text-decoration: none; border: 1px solid var(--border); background: var(--bg-alt); color: var(--ink); border-radius: 6px;">
-                + Create Athlete
+                + Create Athlete ↗
             </a>
         </div>
         <p id="registerDivisionLabel" class="text-muted" style="font-size: 0.95rem; margin-bottom: 1rem;"></p>
@@ -158,42 +227,6 @@ tournaments/{id} and tournaments/{id}.settings respectively). #}
 </div>
 {% endif %}
 
-<!-- ── ALL CLUBS & ATHLETES OVERLAY ─────────────────────────────────── -->
-{# Read-only aggregate view, built entirely from data this page already
-fetches division-by-division (GET /api/tournaments/{id}/division-rosters/
-{ageCode}) — every entry in those rosters is already visible to anyone
-who expands a division in the Categories list above, so this just
-re-groups the same public data by club instead of by division/weight
-bracket. No new endpoint, no new auth surface: nothing here can be
-written to, and nothing is exposed that a visitor couldn't already see
-by opening every division by hand. #}
-<div id="clubsOverlay" class="hidden"
-    style="position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 1.5rem;">
-    <div class="panel"
-        style="padding: 2rem; max-width: 640px; width: 100%; max-height: 85vh; overflow-y: auto; display: flex; flex-direction: column;">
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem;">
-            <div>
-                <h3 style="margin: 0;">All Clubs &amp; Registered Athletes</h3>
-                <p class="text-muted" style="font-size: 0.85rem; margin-top: 0.3rem;">
-                    Read-only — grouped from this tournament's public division rosters.
-                </p>
-            </div>
-            <button type="button" onclick="closeClubsOverlay()"
-                style="background: none; border: 1px solid var(--border); border-radius: 6px; padding: 0.4rem 0.9rem; cursor: pointer; flex-shrink: 0;">
-                Close
-            </button>
-        </div>
-
-        <input type="text" id="clubsSearchInput" placeholder="Filter by athlete or club name…"
-            oninput="onClubsSearchInput()" autocomplete="off" style="margin: 1rem 0 0.4rem;">
-        <span id="clubsOverlayCount" class="text-muted" style="font-size: 0.82rem; margin-bottom: 0.75rem;"></span>
-
-        <div id="clubsList">
-            <p class="text-muted" style="padding: 1rem 0;">Loading…</p>
-        </div>
-    </div>
-</div>
-
 {# ═══════════════════════════════════════════════════════════════════════
 ROSTER ROW STYLES — fixed-width placement badge so "1st"/"2nd"/"11th"
 labels of different lengths don't stair-step the athlete names below
@@ -203,39 +236,6 @@ crosses 440px — resizing a desktop window or rotating a phone toggles it
 immediately, with no resize listener or re-render needed.
 ═══════════════════════════════════════════════════════════════════════ #}
 <style>
-    /* ── YouTube playlist button (header) ── */
-    .head-links {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.6rem;
-        margin-top: 0.9rem;
-    }
-
-    .head-link {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.5rem;
-        padding: 0.5rem 0.95rem;
-        font-size: 0.95rem;
-        font-weight: 600;
-        color: var(--ink);
-        background: var(--surface, #fff);
-        border: 1px solid var(--border-strong, #c9ced6);
-        border-radius: 8px;
-        text-decoration: none;
-        transition: border-color 0.15s ease, background-color 0.15s ease;
-    }
-
-    .head-link:hover {
-        border-color: #25d366;
-        background: #f3fcf6;
-    }
-
-    .head-link--yt:hover {
-        border-color: #e00000;
-        background: #fff7f7;
-    }
-
     .roster-place-badge {
         display: inline-flex;
         align-items: center;
@@ -349,6 +349,23 @@ immediately, with no resize listener or re-render needed.
     // and a shared value (e.g. both semifinal losers get 3) for anyone
     // eliminated earlier, since this bracket format has no separate
     // bronze-medal match.
+    // Shared places just read "3rd", "5th" (no "="). Gold / silver /
+    // bronze for 1–3; every other place is white with a thin border. The
+    // only entry of a category shows as 1st but isn't counted as a 1st in
+    // club standings (Compute Results flags it `alone`).
+    function placementBadgeHtml(placement, alone) {
+        if (placement == null) return "";
+        const c = placement === 1
+            ? { bg: "#fef3c7", fg: "#b45309", border: "transparent" }
+            : placement === 2
+                ? { bg: "#e2e8f0", fg: "#475569", border: "transparent" }
+                : placement === 3
+                    ? { bg: "#ffedd5", fg: "#c2410c", border: "transparent" }
+                    : { bg: "#ffffff", fg: "#475569", border: "#cbd5e1" };
+        const title = alone ? "Only entry in this category — not counted as a 1st place in club standings" : "";
+        return `<span class="roster-place-badge" title="${escapeHtml(title)}" style="font-weight: 700; font-size: 0.78rem; background: ${c.bg}; color: ${c.fg}; border: 1px solid ${c.border};">${escapeHtml(ordinalLabel(placement))}</span>`;
+    }
+
     function ordinalLabel(n) {
         const v = n % 100;
         const suffix = (v >= 11 && v <= 13) ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th";
@@ -398,6 +415,7 @@ immediately, with no resize listener or re-render needed.
             const data = await res.json();
             categoryCounts = data.categoryCounts || {};
             totalRegistered = data.totalRegistered || 0;
+            countsLoaded = true;
         } catch (err) {
             console.error("Failed to load category counts", err);
             categoryCounts = {};
@@ -820,7 +838,7 @@ immediately, with no resize listener or re-render needed.
         const { openEntryTypes, openDivisions } = captureOpenState(container);
         const firstRender = !hasRenderedCategories;
         hasRenderedCategories = true;
-        const canRegister = IS_CLUB_ADMIN && !isRegistrationClosed();
+        const canRegister = IS_CLUB_ADMIN && !isRegistrationClosed() && !isTournamentFull();
 
         container.innerHTML = entryTypes.map((entryType, i) => {
             const divisionsHtml = entryType.divisions.map(division => {
@@ -880,7 +898,8 @@ immediately, with no resize listener or re-render needed.
             `;
         }).join("");
 
-        countEl.textContent = `${totalRegistered} registered`;
+        countEl.textContent = totalRegistered;
+        renderStatus();
 
         // Refresh every division that was open before the rebuild. Cached
         // rosters re-render instantly; invalidated ones re-GET once.
@@ -1026,25 +1045,7 @@ immediately, with no resize listener or re-render needed.
                 const canRemove = ownEntry && !isTournamentStarted();
                 const canManage = canEdit || canRemove;
 
-                // Shared places just read "3rd", "5th" (no "="). Gold / silver /
-                // bronze for 1–3; every other place is white with a thin border.
-                const placement = entry.placement;
-                const placementLabel = placement == null ? "" : ordinalLabel(placement);
-                const placementColors = placement === 1
-                    ? { bg: "#fef3c7", fg: "#b45309", border: "transparent" }
-                    : placement === 2
-                        ? { bg: "#e2e8f0", fg: "#475569", border: "transparent" }
-                        : placement === 3
-                            ? { bg: "#ffedd5", fg: "#c2410c", border: "transparent" }
-                            : { bg: "#ffffff", fg: "#475569", border: "#cbd5e1" };
-                // Only entry of the category: shown as 1st, but it isn't counted
-                // as a 1st in club standings (Compute Results flags it `alone`).
-                const placementTitle = entry.alone ? "Only entry in this category — not counted as a 1st place in club standings" : "";
-                const placementBadge = placementLabel ? `
-                        <span class="roster-place-badge" title="${escapeHtml(placementTitle)}" style="font-weight: 700; font-size: 0.78rem; background: ${placementColors.bg}; color: ${placementColors.fg}; border: 1px solid ${placementColors.border};">
-                            ${escapeHtml(placementLabel)}
-                        </span>
-                    ` : "";
+                const placementBadge = placementBadgeHtml(entry.placement, entry.alone);
 
                 const actionBtns = canManage ? `
                     <div style="display: flex; gap: 0.35rem; align-items: center;">
@@ -1146,7 +1147,7 @@ immediately, with no resize listener or re-render needed.
 
     function openRegisterModal(entryTypeCode) {
         if (!IS_CLUB_ADMIN) return;
-        if (isRegistrationClosed()) {
+        if (isRegistrationClosed() || isTournamentFull()) {
             renderCategories();
             return;
         }
@@ -1561,138 +1562,95 @@ immediately, with no resize listener or re-render needed.
         }[ch]));
     }
 
-    // ── ALL CLUBS & ATHLETES (read-only aggregate view) ───────────────
-    let clubsData = null; // [{ clubId, clubName, entries: [...] }], sorted by clubName
+    // ── STATUS BAR ────────────────────────────────────────────────────
+    // The server renders the first state; this keeps it right while the
+    // page stays open (countdown, deadline passing, tournament filling up).
+    // Dates are compared in the venue's time zone, like the server does.
+    const VENUE_TZ = "Europe/Bratislava";
+    const REG_OPEN = {{ tournament.isRegistrationOpen | tojson }};
+    const EXTERNAL_REG = {{ (not tournament.isRegistrationOpen and v.externalUrl) | tojson }};
+    const MAX_ENTRIES = {{ v.maxEntries | tojson }};
+    const DEADLINE_LABEL = {{ (v.deadline.label if v.deadline else "") | tojson }};
+    const START_LABEL = {{ ((v.start.label ~ ", " ~ v.start.time ~ " " ~ v.start.tz) if v.start else "") | tojson }};
+    const START_TIME_LABEL = {{ ((v.start.time ~ " " ~ v.start.tz) if v.start else "") | tojson }};
+    const CLOSING_SOON_MS = 3 * 24 * 3600 * 1000;
+    let countsLoaded = false;
 
-    async function openClubsOverlay() {
-        document.getElementById("clubsOverlay").classList.remove("hidden");
-        document.getElementById("clubsSearchInput").value = "";
-        document.getElementById("clubsList").innerHTML = `<p class="text-muted" style="padding: 1rem 0;">Loading every division's roster…</p>`;
-
-        await initPromise;
-        await loadAllClubsData();
-        renderClubsOverlay("");
+    function venueDay(d) {
+        // en-CA formats as YYYY-MM-DD, so plain string comparison works.
+        return new Intl.DateTimeFormat("en-CA", { timeZone: VENUE_TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
     }
 
-    function closeClubsOverlay() {
-        document.getElementById("clubsOverlay").classList.add("hidden");
+    function isTournamentFull() {
+        return !!MAX_ENTRIES && countsLoaded && totalRegistered >= MAX_ENTRIES;
     }
 
-    function buildCategoryLabelMap() {
-        const map = {};
-        entryTypes.forEach(entryType => {
-            entryType.divisions.forEach(division => {
-                division.beltClasses.forEach(bc => {
-                    bc.genders.forEach(g => {
-                        g.weightCats.forEach(c => {
-                            const fullCode = `${entryType.code}_${c.code}`;
-                            const label = [division.label, bc.label, g.label, c.label].filter(Boolean).join(" ");
-                            map[fullCode] = [entryType.label, label].filter(Boolean).join(" · ");
-                        });
-                    });
-                });
-            });
-        });
-        return map;
-    }
-
-    async function loadAllClubsData() {
-        const ageCodes = new Set();
-        entryTypes.forEach(et => et.divisions.forEach(d => ageCodes.add(d.code)));
-
-        await Promise.all([...ageCodes].map(async (ageCode) => {
-            try {
-                await fetchDivisionRoster(ageCode);
-            } catch (err) {
-                console.error(`Failed to load roster for division ${ageCode}`, err);
-            }
-        }));
-
-        const labelMap = buildCategoryLabelMap();
-        const clubs = {};
-
-        ageCodes.forEach((ageCode) => {
-            const rosterByCategory = divisionRosterCache[ageCode] || {};
-            Object.entries(rosterByCategory).forEach(([categoryCode, entries]) => {
-                Object.values(entries).forEach((entry) => {
-                    (entry.members || []).forEach((m) => {
-                        const clubKey = m.clubId || "__unassigned__";
-                        const bucket = clubs[clubKey] || (clubs[clubKey] = {
-                            clubId: m.clubId || null,
-                            clubName: m.club || "No club on file",
-                            entries: [],
-                        });
-                        bucket.entries.push({
-                            name: m.name,
-                            country: m.country,
-                            rank: m.rank,
-                            categoryLabel: labelMap[categoryCode] || categoryCode,
-                            placement: entry.placement,
-                        });
-                    });
-                });
-            });
-        });
-
-        Object.values(clubs).forEach((c) => c.entries.sort((a, b) => a.name.localeCompare(b.name)));
-        clubsData = Object.values(clubs).sort((a, b) => a.clubName.localeCompare(b.clubName));
-    }
-
-    function renderClubsOverlay(filter) {
-        const listEl = document.getElementById("clubsList");
-        if (!clubsData) {
-            listEl.innerHTML = `<p class="text-muted" style="padding: 1rem 0;">Loading…</p>`;
-            return;
+    function currentPhase() {
+        const now = new Date();
+        if (TOURNAMENT_START) {
+            const today = venueDay(now), startDay = venueDay(TOURNAMENT_START);
+            if (today > startDay) return "finished";
+            if (now >= TOURNAMENT_START || today === startDay) return "today";
         }
-
-        const q = (filter || "").trim().toLowerCase();
-        const filteredClubs = clubsData
-            .map((club) => ({
-                ...club,
-                entries: q
-                    ? club.entries.filter((e) => e.name.toLowerCase().includes(q) || club.clubName.toLowerCase().includes(q))
-                    : club.entries,
-            }))
-            .filter((club) => club.entries.length > 0);
-
-        const totalAthletes = filteredClubs.reduce((sum, c) => sum + c.entries.length, 0);
-        document.getElementById("clubsOverlayCount").textContent = totalAthletes === 0
-            ? (q ? "No matches." : "No registrations yet.")
-            : `${totalAthletes} ${totalAthletes === 1 ? "registration" : "registrations"} across ${filteredClubs.length} ${filteredClubs.length === 1 ? "club" : "clubs"}`;
-
-        if (filteredClubs.length === 0) {
-            listEl.innerHTML = `<p class="text-muted" style="padding: 1rem 0;">${q ? "No matching athletes or clubs." : "No athletes registered in this tournament yet."}</p>`;
-            return;
+        if (REG_OPEN) {
+            if (isRegistrationClosed()) return "closed";
+            if (isTournamentFull()) return "full";
+            if (REGISTRATION_DEADLINE && REGISTRATION_DEADLINE - now <= CLOSING_SOON_MS) return "closing";
+            return "open";
         }
-
-        listEl.innerHTML = filteredClubs.map((club, i) => `
-            <details style="border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 0.85rem; margin-bottom: 0.6rem;" ${(i === 0 || q) ? "open" : ""}>
-                <summary style="cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 0.95rem; list-style: revert;">
-                    <span>${escapeHtml(club.clubName)}</span>
-                    <span class="text-muted" style="font-weight: 400; font-size: 0.82rem;">${club.entries.length} registered</span>
-                </summary>
-                <div style="margin-top: 0.6rem;">
-                    ${club.entries.map((e) => {
-            const flag = countryFlagEmoji(e.country);
-            const rankLabel = formatRank(e.rank);
-            const placementLabel = e.placement != null ? ordinalLabel(e.placement) : "";
-            return `
-                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.35rem 0; font-size: 0.88rem; border-top: 1px solid var(--border);">
-                                <span>${flag ? flag + " " : ""}${escapeHtml(e.name)}${rankLabel ? ` <span class="text-muted">(${escapeHtml(rankLabel)})</span>` : ""}</span>
-                                <span class="text-muted" style="font-size: 0.8rem; text-align: right;">
-                                    ${escapeHtml(e.categoryLabel)}${placementLabel ? ` · ${escapeHtml(placementLabel)}` : ""}
-                                </span>
-                            </div>
-                        `;
-        }).join("")}
-                </div>
-            </details>
-        `).join("");
+        return EXTERNAL_REG ? "external" : "none";
     }
 
-    function onClubsSearchInput() {
-        renderClubsOverlay(document.getElementById("clubsSearchInput").value);
+    function timeLeft(target) {
+        const ms = target - Date.now();
+        if (ms <= 0) return "";
+        const m = Math.floor(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+        if (d > 0) return `${d}d ${String(h).padStart(2, "0")}h`;
+        if (h > 0) return `${h}h ${String(mm).padStart(2, "0")}m`;
+        return `${Math.max(1, mm)}m`;
     }
+
+    function renderStatus() {
+        const bar = document.getElementById("statusBar");
+        if (!bar) return;
+        const phase = currentPhase();
+        const started = TOURNAMENT_START && Date.now() >= TOURNAMENT_START.getTime();
+        const closes = DEADLINE_LABEL ? `Closes ${DEADLINE_LABEL}` : "No registration deadline set";
+        const text = {
+            open: ["Registration open", closes, REGISTRATION_DEADLINE],
+            closing: ["Registration closes soon", closes, REGISTRATION_DEADLINE],
+            full: ["Tournament full", `All ${MAX_ENTRIES} places are taken. Contact the organiser about a late entry.`, null],
+            closed: ["Registration closed", START_LABEL ? `Competition starts ${START_LABEL}` : "", TOURNAMENT_START],
+            today: started ? ["Competition in progress", "Follow the live stream and results on this page.", null]
+                : ["Competition day", START_TIME_LABEL ? `Starts at ${START_TIME_LABEL}` : "", TOURNAMENT_START],
+            finished: ["Tournament finished", REG_OPEN ? "Results are in the categories and the entry list below." : "", null],
+            external: ["Registration on another site", "This tournament takes registrations outside TrueVAR.", null],
+            none: ["Registration isn't open on TrueVAR", "Check back later or contact the organiser.", null],
+        }[phase];
+
+        bar.dataset.phase = phase;
+        document.getElementById("statusTitle").textContent = text[0];
+        document.getElementById("statusDetail").textContent = text[1];
+        const clock = document.getElementById("statusClock");
+        const left = text[2] ? timeLeft(text[2]) : "";
+        clock.hidden = !left;
+        clock.textContent = left ? `${left} left` : "";
+
+        const fill = document.getElementById("capacityFill");
+        if (fill && MAX_ENTRIES) {
+            const pct = countsLoaded ? Math.min(100, Math.round(totalRegistered / MAX_ENTRIES * 100)) : 0;
+            fill.style.width = `${pct}%`;
+            fill.dataset.level = pct >= 100 ? "full" : pct >= 85 ? "high" : "ok";
+            document.getElementById("capacityBar").setAttribute("aria-valuenow", countsLoaded ? totalRegistered : 0);
+            document.getElementById("capacityLabel").textContent = countsLoaded
+                ? `${totalRegistered} / ${MAX_ENTRIES} entries · ${Math.max(0, MAX_ENTRIES - totalRegistered)} left`
+                : `– / ${MAX_ENTRIES} entries`;
+        }
+    }
+
+    renderStatus();
+    setInterval(renderStatus, 30000);
+
 </script>
 
 <!-- ── COACHES ─────────────────────────────────────────────────────── -->
@@ -1704,7 +1662,7 @@ countryFlagEmoji. Same rules as athlete entries: add until the
 registration deadline, remove until the tournament starts — the server
 enforces both, this only hides buttons. #}
 {% if tournament.isRegistrationOpen %}
-<div id="coachesSection" style="margin-bottom: clamp(1.75rem, 6vw, 3rem);">
+<div id="coachesSection" class="t-section">
     {# Same panel/padding as the entry-type panels above; collapsed by default. #}
     <details class="panel" id="coachesPanel"
         style="padding: clamp(0.9rem, 3vw, 1.25rem) clamp(1rem, 3.5vw, 1.5rem); margin-bottom: 0.85rem;">
@@ -1733,9 +1691,9 @@ enforces both, this only hides buttons. #}
     <div class="panel" style="padding: 2rem; max-width: 520px; width: 100%; max-height: 85vh; overflow-y: auto;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
             <h3 style="margin: 0;">Register Coach</h3>
-            <a href="/athletes/new" class="btn btn-secondary"
+            <a href="/athletes/new" target="_blank" rel="noopener" title="Opens in a new tab — come back here and search for the new athlete" class="btn btn-secondary"
                 style="font-size: 0.8rem; padding: 0.3rem 0.75rem; text-decoration: none; border: 1px solid var(--border); background: var(--bg-alt); color: var(--ink); border-radius: 6px;">
-                + Create Athlete
+                + Create Athlete ↗
             </a>
         </div>
         <p class="text-muted" style="font-size: 0.9rem; margin-bottom: 1rem;">
@@ -1958,5 +1916,145 @@ enforces both, this only hides buttons. #}
     loadCoaches();
 </script>
 {% endif %}
+{% if tournament.isRegistrationOpen %}</div>{% endif %}
+
+{% if tournament.isRegistrationOpen %}
+<div class="t-panel" id="panel-documents" role="tabpanel" aria-labelledby="tab-documents" hidden>
+{% endif %}
+{# tournaments/{id}/documents — files in Firebase Storage, uploaded on the
+dashboard (or published there from the poomsae draw / brackets / results).
+Downloads go through /tournaments/{id}/documents/{docId}: login required. #}
+<section class="t-section" id="documents">
+    <div class="t-section-head{% if tournament.isRegistrationOpen %} t-visually-hidden{% endif %}">
+        <h2 class="t-h">Documents</h2>
+        {% if v.documents %}<span class="t-head-meta">{{ v.documents | length }} file{{ "s" if v.documents | length != 1 }}</span>{% endif %}
+    </div>
+    {% if v.documents %}
+    {% if not user %}
+    <p class="t-docs-lock">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <span><a class="t-link" href="/login">Log in</a> to download the documents.</span>
+    </p>
+    {% endif %}
+    <ul class="t-docs{% if not user %} is-locked{% endif %}">
+        {% for d in v.documents %}
+        <li>
+            <a href="{{ d.url if user else '/login' }}" class="t-doc"{% if not user %} title="Log in to download"
+                data-doc-name="{{ d.name }}" onclick="return openDocLogin(this)"{% endif %}>
+                <span class="t-doc-kind">{{ d.kind }}</span>
+                <span class="t-doc-name" title="{{ d.name }}">{{ d.name }}</span>
+                {% if d.size %}<span class="t-doc-size">{{ d.size }}</span>{% endif %}
+                {% if user %}
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m0 0-5-5m5 5 5-5M5 20h14"/></svg>
+                {% else %}
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+                {% endif %}
+            </a>
+        </li>
+        {% endfor %}
+    </ul>
+    {% if not user %}
+    <dialog class="t-login-box" id="docLoginBox" aria-labelledby="docLoginTitle"
+        onclick="if (event.target === this) this.close()">
+        <div class="t-login-box-body">
+            <span class="t-login-box-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            </span>
+            <h3 id="docLoginTitle">Log in to download</h3>
+            <p class="t-login-box-doc" id="docLoginName"></p>
+            <p>Tournament documents are available to registered users only. Log in to your account
+                — or create one for free — and come back to this page to download the file.</p>
+            <div class="t-login-box-actions">
+                <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Cancel</button>
+                <a href="/login" class="btn btn-primary">Log in</a>
+            </div>
+        </div>
+    </dialog>
+    <script>
+        function openDocLogin(link) {
+            const box = document.getElementById("docLoginBox");
+            if (!box || typeof box.showModal !== "function") return true;  // old browser: plain link to /login
+            document.getElementById("docLoginName").textContent = link.dataset.docName || "";
+            box.showModal();
+            return false;
+        }
+    </script>
+    {% endif %}
+    {% else %}
+    <div class="t-docs-empty">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
+        <div>
+            <strong>No documents yet</strong>
+            <span>The invitation, competition rules and other files will be published here.</span>
+        </div>
+    </div>
+    {% endif %}
+</section>
+{% if tournament.isRegistrationOpen %}
+</div>
+
+<script>
+    // Categories | Documents tabs. Arrow keys move between tabs.
+    function showTab(name, focus) {
+        document.querySelectorAll(".t-tab").forEach(tab => {
+            const on = tab.id === `tab-${name}`;
+            tab.setAttribute("aria-selected", String(on));
+            tab.tabIndex = on ? 0 : -1;
+            if (on && focus) tab.focus();
+        });
+        document.querySelectorAll(".t-panel").forEach(p => { p.hidden = p.id !== `panel-${name}`; });
+        if (location.hash !== `#${name}`) history.replaceState(null, "", `#${name}`);
+    }
+
+    document.querySelector(".t-tabs").addEventListener("keydown", e => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        const current = document.querySelector('.t-tab[aria-selected="true"]').id.replace("tab-", "");
+        showTab(current === "categories" ? "documents" : "categories", true);
+    });
+
+    if (location.hash === "#documents") showTab("documents");
+</script>
+{% endif %}
+
+<section class="t-section t-reveal" id="info">
+    <div class="t-section-head">
+        <h2 class="t-h">Event info</h2>
+        {% if not info.any %}<span class="t-head-meta">Details from the organiser will appear here.</span>{% endif %}
+    </div>
+    <div class="t-info">
+        <div class="t-card">
+            <h3 class="t-card-label">When &amp; where</h3>
+            <dl class="t-dl">
+                <dt>Start</dt>
+                <dd>{% if v.start %}{{ v.start.label }}{% else %}{{ tba("") }}{% endif %}</dd>
+                <dt>Deadline</dt>
+                <dd>{% if v.deadline %}{{ v.deadline.date }}{% elif v.externalUrl %}See the registration site{% else %}{{ tba("") }}{% endif %}</dd>
+                <dt>Venue</dt>
+                <dd>{{ tba(info.venue) }}</dd>
+                <dt>Address</dt>
+                <dd>
+                    {{ info.address or v.location }}
+                    {% if info.mapUrl %}<a class="t-link t-maplink" href="{{ info.mapUrl }}" target="_blank" rel="noopener">Open map ↗</a>{% endif %}
+                </dd>
+                {% if v.courts %}<dt>Courts</dt><dd>{{ v.courts }}</dd>{% endif %}
+            </dl>
+        </div>
+
+        <div class="t-card" id="contact">
+            <h3 class="t-card-label">Organiser &amp; contact</h3>
+            <dl class="t-dl">
+                <dt>Organiser</dt>
+                <dd>{{ tba(info.organizer) }}</dd>
+                <dt>Contact</dt>
+                <dd>{{ tba(info.contactName) }}</dd>
+                <dt>Email</dt>
+                <dd>{% if info.contactEmail %}<a class="t-link" href="mailto:{{ info.contactEmail }}">{{ info.contactEmail }}</a>{% else %}{{ tba("") }}{% endif %}</dd>
+                <dt>Phone</dt>
+                <dd>{% if info.contactPhone %}<a class="t-link" href="tel:{{ info.phoneHref }}">{{ info.contactPhone }}</a>{% else %}{{ tba("") }}{% endif %}</dd>
+            </dl>
+        </div>
+
+    </div>
+</section>
 
 {% endblock %}

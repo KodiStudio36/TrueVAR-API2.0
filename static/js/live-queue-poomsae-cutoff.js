@@ -8,7 +8,7 @@
  * blue.points[] per poomsae, status "completed"); processCutOffPerformance
  * (Cloud Function) ranks the round once its last performance is in,
  * writes `rank`, `qualified` and `tieAtCutLine`, and fills the next
- * round's placeholder slots (blue.pendingAdvancement) in performance order.
+ * round's placeholder slots (blue.pendingAdvancement) in rank order (highest score first).
  *
  * Its bracket sheet is the bracket builder's own cut-off sheet
  * (BracketSheets), rebuilt in live-queue-common.js with every saved score

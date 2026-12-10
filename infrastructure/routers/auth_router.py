@@ -13,6 +13,7 @@ from infrastructure.firebase_client import init_firestore
 from infrastructure.captcha import turnstile_site_key
 from infrastructure.auth_common import EXPIRES_IN, SESSION_COOKIE_NAME, create_session_jwt, get_admin_club_id, get_current_user, get_user_roles
 from infrastructure.routers.operator_auth import register_template_globals
+from infrastructure.public_tournament import build_ics, build_public_view
 from usecases.tournament_usecase import GetAllTournamentsUseCase, GetTournamentUseCase
 from usecases.tournament_archive import build_series
 
@@ -305,6 +306,12 @@ async def past_tournaments_page(
     })
 
 
+def _public_page_url(request: Request, tournament_id: str) -> str:
+    # Not url_for("tournament_detail_page"): the dashboard router has a
+    # handler with the same name, and url_for may resolve to that one.
+    return f"{str(request.base_url).rstrip('/')}/tournaments/{tournament_id}"
+
+
 @router.get("/tournaments/{tournament_id}")
 async def tournament_detail_page(
     tournament_id: str,
@@ -319,11 +326,34 @@ async def tournament_detail_page(
     if not tournament:
         raise HTTPException(status_code=404, detail="Tournament not found")
 
+    page_url = _public_page_url(request, tournament_id)
     return templates.TemplateResponse(request, "tournament.html", {
         "request": request,
         "user": user,
         "tournament": tournament,
         "admin_club_id": get_admin_club_id(user),
+        "view": build_public_view(tournament_id, tournament, page_url),
+        "page_url": page_url,
+        "og_image": str(request.url_for("static", path="assets/logos/truevar_logo.png")),
+    })
+
+
+@router.get("/tournaments/{tournament_id}/calendar.ics")
+async def tournament_calendar(
+    tournament_id: str,
+    request: Request,
+    tournament_repo=Depends(get_tournament_repo),
+):
+    """Add-to-calendar download for the public tournament page."""
+    tournament = GetTournamentUseCase(tournament_repo).execute(tournament_id)
+    if not tournament:
+        raise HTTPException(status_code=404, detail="Tournament not found")
+    page_url = _public_page_url(request, tournament_id)
+    ics = build_ics(tournament_id, build_public_view(tournament_id, tournament, page_url), page_url)
+    if ics is None:
+        raise HTTPException(status_code=404, detail="This tournament has no date yet.")
+    return Response(content=ics, media_type="text/calendar; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="tournament-{tournament_id}.ics"',
     })
 
 @router.get("/request-tournament")

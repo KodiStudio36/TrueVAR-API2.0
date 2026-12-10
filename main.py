@@ -16,6 +16,7 @@ from infrastructure.routers.club_router import router as club_router
 from infrastructure.routers.drafts_router import router as drafts_router
 from infrastructure.routers.legal_router import router as legal_router
 from infrastructure.routers.inventory_router import inventory_router
+from infrastructure.routers.documents_router import documents_router
 from infrastructure.routers.operator_auth import (
     operator_router, OperatorAuthRequiredError, OperatorForbiddenError,
 )
@@ -43,6 +44,7 @@ app.include_router(dashboard_router, prefix="/dashboard")
 app.include_router(auth_router)
 app.include_router(club_router)
 app.include_router(operator_router)
+app.include_router(documents_router)  # /api/tournaments/{id}/documents + /tournaments/{id}/documents/{docId}
 app.include_router(inventory_router)  # /api/inventory — prefix set in the router itself, like operator_router
 app.include_router(drafts_router, prefix="/api")
 app.include_router(legal_router)  # /privacy, /terms, /cookies, /account-deletion, /api/account/data-requests

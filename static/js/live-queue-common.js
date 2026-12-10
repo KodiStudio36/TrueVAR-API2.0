@@ -552,9 +552,11 @@ async function runComputeResults() {
                 </div>
                 <div class="lq-modal-actions" style="margin-top:.5rem;">
                     <button type="button" class="btn btn-ghost btn-sm" onclick="openClubStandingsModal()">🏆 Club Standings</button>
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="offerResultsToDocuments(this)">📄 Add to Documents</button>
                 </div>
             ` : ""}
         `;
+        if (data.categoriesProcessed > 0) offerResultsToDocuments();
     } catch (err) {
         console.error("Compute results failed", err);
         out.innerHTML = `<div class="lq-alert-error">Failed: ${escapeHtml(err.message)}</div>`;
@@ -1152,6 +1154,23 @@ function downloadResultsBracketsPdf(btnEl) {
         const items = await collectSheetItems();
         await downloadItems(items, LQ.sheetKinds, `${tournamentFileBase()}_brackets`);
     });
+}
+
+// After computing results (and from "Add to Documents"): confirm, then the
+// bracket sheets with results — the same PDFs as "Download Bracket PDFs" —
+// go to the tournament's documents, replacing the previous results there.
+function offerResultsToDocuments(btnEl) {
+    if (!window.TournamentDocs) return;
+    const original = btnEl ? btnEl.innerHTML : null;
+    if (btnEl) btnEl.disabled = true;
+    return TournamentDocs.offer({
+        tournamentId: TOURNAMENT_ID, source: "results", label: "results",
+        build: async () => {
+            await prepareBracketPdfData();
+            const items = await collectSheetItems();
+            await downloadItems(items, LQ.sheetKinds, `${tournamentFileBase()}_results`);
+        },
+    }).finally(() => { if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = original; } });
 }
 
 // ── One category's sheet — row buttons and match modals ──────────────

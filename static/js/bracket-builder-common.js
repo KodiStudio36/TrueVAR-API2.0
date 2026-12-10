@@ -610,6 +610,18 @@ async function downloadAllBracketsPDF() {
     }
 }
 
+// After a push: confirm, then the "Download All (PDF)" brackets go to the
+// tournament's documents, replacing the previous ones (tournament-docs.js).
+async function offerBracketsToDocuments() {
+    const eligible = generatedBrackets.filter(BracketSheets.isPrintable);
+    if (!eligible.length || !window.TournamentDocs) return;
+    await TournamentDocs.offer({
+        tournamentId: TOURNAMENT_ID, source: "brackets", label: "brackets",
+        build: () => BracketSheets.downloadPdf(eligible, `${safeFileName(TOURNAMENT_TITLE, "brackets")}_brackets.pdf`, sheetOptions()),
+        notify: showFlash,
+    });
+}
+
 // ══════════════════════════════════════════════════════════════════
 // CLUB SHEETS — one PDF page per club: every entrant, their category and
 // every match number they can have (elimination "B 308" per R32…F,
@@ -775,6 +787,7 @@ async function pushToFirebase() {
         }
         showFlash("Brackets pushed to Firestore.");
         btn.textContent = "Pushed ✓";
+        await offerBracketsToDocuments();
     } catch (err) {
         console.error("Push failed", err);
         showFlash(err.message || "Push failed — try again.", true);

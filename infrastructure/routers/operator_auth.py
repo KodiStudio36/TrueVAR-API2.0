@@ -49,6 +49,7 @@ _COMPETITION_PERMISSIONS = {
     "matches:manage",
     "registrations:manage",
     "weighin:view",
+    "documents:manage",
 }
 
 # None = wildcard (all permissions). TOS "can do anything" — including the

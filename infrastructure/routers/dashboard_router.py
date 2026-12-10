@@ -7,6 +7,7 @@ from fastapi import APIRouter, Request, Depends, HTTPException
 from fastapi.responses import FileResponse
 
 from infrastructure import downloads
+from infrastructure.tournament_documents import list_documents
 
 from infrastructure.templates import templates
 from infrastructure.routers.operator_auth import (
@@ -418,6 +419,8 @@ async def edit_tournament_page(request: Request, tournament_id: str):
         "isRegistrationOpen": bool(t.get("isRegistrationOpen")),
         "registrationDeadline": utc_input(settings.get("registrationDeadline")),
         "externalRegistrationUrl": settings.get("externalRegistrationUrl") or "",
+        "info": settings.get("info") or {},
+        "maxEntries": settings.get("maxEntries") or "",
         "categories": tournament_categories_info(tournament_id),
         "status": t.get("status") or "active",
     }
@@ -461,6 +464,7 @@ async def tournament_detail_page(request: Request, tournament_id: str, repo=Depe
         "me_viewer": is_viewer(getattr(request.state, "operator", None)),
         "tournament_past": days_left is not None and days_left < 0,
         "summary": _tournament_summary(tournament_id, tournament),
+        "documents": list_documents(tournament_id),
     })
 
 

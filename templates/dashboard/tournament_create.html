@@ -58,6 +58,59 @@
                 YouTube</label>
         </div>
 
+        {# settings.info — the "Event info" block on the public tournament
+        page. All optional; empty fields show "To be announced" there. #}
+        <details class="info-section" id="infoSection">
+            <summary>
+                <span class="info-section-title">Public page info</span>
+                <span class="info-section-hint">Organiser, contact and venue. Optional, shown on the
+                    public tournament page.</span>
+            </summary>
+
+            <div class="info-grid">
+                <div class="info-group-label">Organiser &amp; contact</div>
+                <div class="form-group">
+                    <label for="info_organizer">Organiser</label>
+                    <input type="text" id="info_organizer" data-info="organizer" maxlength="300"
+                        placeholder="e.g. Slovenský zväz taekwonda WT">
+                </div>
+                <div class="form-group">
+                    <label for="info_contactName">Contact person</label>
+                    <input type="text" id="info_contactName" data-info="contactName" maxlength="300"
+                        placeholder="Name of the person to ask">
+                </div>
+                <div class="form-group">
+                    <label for="info_contactEmail">Contact email</label>
+                    <input type="email" id="info_contactEmail" data-info="contactEmail" maxlength="300"
+                        placeholder="name@example.com">
+                </div>
+                <div class="form-group">
+                    <label for="info_contactPhone">Contact phone</label>
+                    <input type="tel" id="info_contactPhone" data-info="contactPhone" maxlength="300"
+                        placeholder="+421 900 000 000">
+                </div>
+
+                <div class="info-group-label">Venue</div>
+                <div class="form-group">
+                    <label for="info_venue">Venue name</label>
+                    <input type="text" id="info_venue" data-info="venue" maxlength="300"
+                        placeholder="e.g. Mestská športová hala">
+                </div>
+                <div class="form-group">
+                    <label for="info_address">Address</label>
+                    <input type="text" id="info_address" data-info="address" maxlength="300"
+                        placeholder="Street, postcode, city">
+                </div>
+                <div class="form-group info-wide">
+                    <label for="info_mapUrl">Map link</label>
+                    <input type="url" id="info_mapUrl" data-info="mapUrl" maxlength="500"
+                        placeholder="https://maps.app.goo.gl/…">
+                    <small class="t-field-note">Leave empty to link a Google Maps search for the venue and
+                        address.</small>
+                </div>
+            </div>
+        </details>
+
     </fieldset>
 
     <p style="color: #64748b; font-size: 0.85rem; margin-top: 1rem;">
@@ -136,6 +189,14 @@
             <div class="form-group" style="margin-bottom: 1rem;">
                 <label data-for="registrationDeadline">Registration Deadline (UTC):</label>
                 <input type="datetime-local" data-f="registrationDeadline">
+            </div>
+            <div class="form-group" style="margin-bottom: 1rem;">
+                <label data-for="maxEntries">Maximum entries (optional):</label>
+                <input type="number" data-f="maxEntries" min="1" max="10000" placeholder="No limit">
+                <small style="color: #64748b; display: block; margin-top: 0.25rem;">
+                    Limit for the whole tournament. Each registration counts once (a pair or team is one entry).
+                    When it's reached, clubs can't register more; staff can still add entries.
+                </small>
             </div>
             {# Edit mode: the file already stored in tournament_categories/{id} #}
             <div class="t-cat-current" hidden>
@@ -238,6 +299,76 @@
 
     .t-cat-actions .link-button.is-danger {
         color: #b91c1c;
+    }
+
+    /* ── Public page info (settings.info) ── */
+    .info-section {
+        margin-top: 1.25rem;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        background: #f8fafc;
+    }
+
+    .info-section>summary {
+        cursor: pointer;
+        padding: 0.85rem 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.15rem;
+    }
+
+    .info-section-title {
+        font-weight: 600;
+    }
+
+    .info-section-hint {
+        font-size: 0.85rem;
+        color: #64748b;
+    }
+
+    .info-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0 1rem;
+        padding: 0 1rem 1rem;
+    }
+
+    .info-grid .info-wide,
+    .info-group-label {
+        grid-column: 1 / -1;
+    }
+
+    .info-group-label {
+        margin: 0.75rem 0 0.4rem;
+        padding-top: 0.75rem;
+        border-top: 1px solid #e2e8f0;
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #64748b;
+    }
+
+    .info-group-label:first-child {
+        border-top: 0;
+        padding-top: 0;
+    }
+
+    .info-grid textarea {
+        width: 100%;
+        padding: 0.75rem;
+        border: 1px solid #cbd5e1;
+        border-radius: 4px;
+        font: inherit;
+        font-size: 1rem;
+        resize: vertical;
+        box-sizing: border-box;
+    }
+
+    @media (max-width: 640px) {
+        .info-grid {
+            grid-template-columns: 1fr;
+        }
     }
 </style>
 
@@ -488,9 +619,33 @@
         selectKeeping(document.getElementById("venueName"), EDIT.venueName);
         selectKeeping(document.getElementById("numbering"), EDIT.numbering);
         document.getElementById("isStream").checked = EDIT.isStream;
+        fillInfo(EDIT.info);
+        f(block, "maxEntries").value = EDIT.maxEntries || "";
 
         showCategoriesInfo(block, EDIT.categories);
         if (EDIT.status === "archived") setHint(block, "This tournament is archived — changes are saved, but it stays archived.");
+    }
+
+    // settings.info ⇄ the "Public page info" fields (data-info="<key>").
+    function readInfo() {
+        const info = {};
+        document.querySelectorAll("[data-info]").forEach(el => { info[el.dataset.info] = el.value.trim(); });
+        return info;
+    }
+
+    function fillInfo(info) {
+        info = info || {};
+        let any = false;
+        document.querySelectorAll("[data-info]").forEach(el => {
+            el.value = info[el.dataset.info] || "";
+            if (el.value) any = true;
+        });
+        if (any) document.getElementById("infoSection").open = true;
+    }
+
+    function readMaxEntries(block) {
+        const n = parseInt(f(block, "maxEntries").value, 10);
+        return Number.isFinite(n) && n > 0 ? n : null;
     }
 
     function showCategoriesInfo(block, info) {
@@ -562,6 +717,8 @@
             isStream: document.getElementById("isStream").checked,
             isRegistrationOpen,
             externalRegistrationUrl: isRegistrationOpen ? null : (f(block, "externalRegistrationUrl").value.trim() || null),
+            info: readInfo(),
+            maxEntries: isRegistrationOpen ? readMaxEntries(block) : null,
         };
         if (isRegistrationOpen) payload.registrationDeadline = rawDeadline ? TrueVAR.utcInputToIso(rawDeadline) : null;
 
@@ -674,11 +831,12 @@
             externalRegistrationUrl: !isRegistrationOpen
                 ? (f(block, "externalRegistrationUrl").value.trim() || null)
                 : null,
+            maxEntries: isRegistrationOpen ? readMaxEntries(block) : null,
         };
     }
 
     function lock(el) {
-        el.querySelectorAll("input, select").forEach(i => { i.disabled = true; });
+        el.querySelectorAll("input, select, textarea").forEach(i => { i.disabled = true; });
     }
 
     function markCreated(block, id, title) {
@@ -706,6 +864,7 @@
             venueName: document.getElementById("venueName").value,
             numbering: document.getElementById("numbering").value,
             isStream: document.getElementById("isStream").checked,
+            info: readInfo(),
             // Every new tournament starts hidden; the tournament page's
             // visibility button makes it public.
             isExternalPublic: false,
@@ -796,6 +955,8 @@
             document.getElementById("venueName").value = t.settings?.venueName || "Court";
             document.getElementById("numbering").value = t.settings?.numbering || "Numbers";
             document.getElementById("isStream").checked = !!t.settings?.isStream;
+            fillInfo(t.settings?.info);
+            f(block, "maxEntries").value = t.settings?.maxEntries || "";
 
             // Stored sport/discipline are lowercase — setCascade matches
             // without regard to case and falls back to defaults if unknown.

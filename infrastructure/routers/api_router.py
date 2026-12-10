@@ -10,6 +10,7 @@ import os
 import secrets
 
 from adapters.database.firebase_case_repository import FirebaseCaseRepository
+from infrastructure.tournament_documents import delete_all_files as delete_all_document_files
 from infrastructure.routers.inventory_router import remove_tournament_from_inventory, refresh_tournament_in_inventory
 from usecases.case_usecase import CreateCaseUseCase
 from usecases.tournament_usecase import CreateTournamentUseCase, GetAllTournamentsUseCase, GetTournamentUseCase
@@ -49,6 +50,52 @@ def get_stream_key_repo() -> FirebaseStreamKeyRepository:
     return FirebaseStreamKeyRepository(db)
 
 # Pydantic Schemas for API Serialization/Validation
+class TournamentInfo(BaseModel):
+    """Organiser details shown in the public page's info block
+    (tournaments/{id}.settings.info). Every field is optional free text;
+    infrastructure/public_tournament.py decides how each one is shown."""
+    organizer: Optional[str] = None
+    venue: Optional[str] = None
+    address: Optional[str] = None
+    mapUrl: Optional[str] = None
+    contactName: Optional[str] = None
+    contactEmail: Optional[str] = None
+    contactPhone: Optional[str] = None
+
+
+INFO_MAX_LEN = {"mapUrl": 500}
+MAX_ENTRIES_LIMIT = 10000
+
+
+def _clean_info(info: Optional[TournamentInfo]) -> Dict:
+    """Validated settings.info: trimmed, length-capped, empty keys dropped."""
+    if info is None:
+        return {}
+    out: Dict = {}
+    for key, value in info.model_dump().items():
+        value = (value or "").strip()
+        if not value:
+            continue
+        max_len = INFO_MAX_LEN.get(key, 300)
+        if len(value) > max_len:
+            raise HTTPException(status_code=400, detail=f"Info field {key} is too long (max {max_len} characters).")
+        if key == "mapUrl" and not value.lower().startswith(("http://", "https://")):
+            raise HTTPException(status_code=400, detail="Map link must start with http:// or https://")
+        if key == "contactEmail" and ("@" not in value or " " in value):
+            raise HTTPException(status_code=400, detail="Contact email doesn't look like an email address.")
+        out[key] = value
+    return out
+
+
+def _clean_max_entries(value: Optional[int]) -> Optional[int]:
+    """Tournament-wide entry limit; None or 0 means no limit."""
+    if not value:
+        return None
+    if not 1 <= value <= MAX_ENTRIES_LIMIT:
+        raise HTTPException(status_code=400, detail=f"Maximum entries must be between 1 and {MAX_ENTRIES_LIMIT}.")
+    return value
+
+
 class CreateTournamentRequest(BaseModel):
     title: str
     location: str
@@ -73,6 +120,9 @@ class CreateTournamentRequest(BaseModel):
     # outside registration site (Google Form, federation portal, etc.)
     # shown on the public tournament page instead of the in-app flow.
     externalRegistrationUrl: Optional[str] = None
+    # Public page info block + tournament-wide entry limit (settings.*).
+    info: Optional[TournamentInfo] = None
+    maxEntries: Optional[int] = None
 
 class UpdateTournamentRequest(BaseModel):
     """Edit page (tournament_create.html in edit mode). Every field is
@@ -94,6 +144,8 @@ class UpdateTournamentRequest(BaseModel):
     isRegistrationOpen: Optional[bool] = None
     registrationDeadline: Optional[datetime] = None
     externalRegistrationUrl: Optional[str] = None
+    info: Optional[TournamentInfo] = None
+    maxEntries: Optional[int] = None
 
 
 class VisibilityUpdate(BaseModel):
@@ -212,6 +264,8 @@ def create_tournament_endpoint(
                 (payload.externalRegistrationUrl or "").strip() or None
                 if not payload.isRegistrationOpen else None
             ),
+            "info": _clean_info(payload.info),
+            "maxEntries": _clean_max_entries(payload.maxEntries),
         },
     )
 
@@ -798,7 +852,12 @@ def _execute_registration_create(
 
     tournament_ref = db.collection("tournaments").document(tournament_id)
     tournament_doc = tournament_ref.get()
-    sport = tournament_doc.to_dict().get("sport") if tournament_doc.exists else None
+    tournament_data = tournament_doc.to_dict() if tournament_doc.exists else {}
+    sport = tournament_data.get("sport")
+    try:
+        max_entries = int((tournament_data.get("settings") or {}).get("maxEntries") or 0) or None
+    except (TypeError, ValueError):
+        max_entries = None
 
     members = []
     athlete_docs: List[Tuple[str, dict]] = []
@@ -855,6 +914,19 @@ def _execute_registration_create(
         # One active entry per athlete per entry type × age division
         # (club and staff paths alike).
         _assert_not_registered_twice(tx, tournament_ref, athlete_docs, payload.entryTypeCode, payload.ageCode)
+
+        # Tournament-wide entry limit (settings.maxEntries). Binds clubs
+        # only — staff can still add past it from the category manager.
+        # Read inside the transaction, so two clubs can't both take the
+        # last place.
+        if enforce_club_match and max_entries:
+            counts = counts_ref.get(transaction=tx).to_dict() or {}
+            taken = sum(v for v in counts.values() if isinstance(v, (int, float)))
+            if taken >= max_entries:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"This tournament is full ({max_entries} entries). Contact the organiser to ask about a late place.",
+                )
 
         tx.set(reg_ref, {
             "tournamentId": tournament_id,
@@ -3203,6 +3275,10 @@ def update_tournament_endpoint(tournament_id: str, payload: UpdateTournamentRequ
             upd[f"settings.{key}"] = _clean_text(getattr(payload, key), key)
     if "isStream" in sent:
         upd["settings.isStream"] = bool(payload.isStream)
+    if "info" in sent:
+        upd["settings.info"] = _clean_info(payload.info)  # whole block replaced
+    if "maxEntries" in sent:
+        upd["settings.maxEntries"] = _clean_max_entries(payload.maxEntries)
 
     # Registration: in-app (deadline) OR an external link — never both, same
     # rule as create_tournament_endpoint.
@@ -3405,6 +3481,7 @@ def _delete_tournament_data(tournament_id: str, data: dict) -> Dict[str, int]:
     # free/selected lists.
     removed.update(remove_tournament_from_inventory(tournament_id))
     removed.update(remove_tournament_from_operators(tournament_id))
+    removed["documentFiles"] = delete_all_document_files(tournament_id)
     return removed
 
 def normalize_name(value: str) -> str:

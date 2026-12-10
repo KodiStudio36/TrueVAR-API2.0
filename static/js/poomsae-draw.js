@@ -377,6 +377,7 @@ function renderDraw() {
         ? `Drawn ${escapeHtml(new Date(draw.generatedAt).toLocaleString())} · ${rows.filter(r => byKey[r.key]).length} of ${rows.length} categories drawn${excludedCount ? ` · ${excludedCount} excluded` : ""}${staleCount ? ` · <strong style="color:#b45309;">${staleCount} row${staleCount === 1 ? "" : "s"} out of date</strong>` : ""}`
         : `Not drawn yet · ${rows.length} categories to draw${excludedCount ? ` · ${excludedCount} excluded` : ""}.`;
     document.getElementById("pdfBtn").disabled = !(draw && draw.rows && draw.rows.length);
+    document.getElementById("docsBtn").disabled = !(draw && draw.rows && draw.rows.length);
     document.getElementById("applyBtn").disabled = !(draw && draw.rows && draw.rows.length);
 }
 
@@ -511,6 +512,7 @@ async function generateDraw() {
     if (draw && draw.rows && draw.rows.length && !confirm(`Draw all ${rows.length} categories again? The current draw is replaced.`)) return;
 
     const btn = document.getElementById("drawBtn");
+    let drawn = false;
     btn.disabled = true;
     btn.textContent = "Drawing…";
     try {
@@ -519,12 +521,14 @@ async function generateDraw() {
         draw = res.draw;
         renderDraw();
         showFlash(`Drawn ${draw.rows.length} categories.`);
+        drawn = true;
     } catch (err) {
         showFlash(`Draw failed: ${err.message}`, true);
     } finally {
         btn.disabled = false;
         btn.textContent = "Draw poomsae";
     }
+    if (drawn) await offerDrawToDocuments();
 }
 
 async function redrawRow(key) {
@@ -565,6 +569,17 @@ async function applyDrawToMatches() {
     } finally {
         btn.disabled = false;
     }
+}
+
+// ── Tournament documents ────────────────────────────────────────────
+// After a draw (and from the "Add to documents" button): confirm, then the
+// same PDF as "Download PDF" goes to the tournament's documents, replacing
+// the previous poomsae draw there (static/js/tournament-docs.js).
+function offerDrawToDocuments() {
+    return TournamentDocs.offer({
+        tournamentId: TOURNAMENT_ID, source: "poomsae_draw", label: "poomsae draw",
+        build: downloadDrawPdf, notify: showFlash,
+    });
 }
 
 // ── PDF ─────────────────────────────────────────────────────────────
