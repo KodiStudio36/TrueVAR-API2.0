@@ -11,7 +11,7 @@ from firebase_admin import auth, firestore
 from adapters.database.firebase_tournament_repository import FirebaseTournamentRepository
 from infrastructure.firebase_client import init_firestore
 from infrastructure.captcha import turnstile_site_key
-from infrastructure.auth_common import EXPIRES_IN, SESSION_COOKIE_NAME, create_session_jwt, get_admin_club_id, get_current_user, get_user_roles
+from infrastructure.auth_common import EXPIRES_IN, SESSION_COOKIE_NAME, create_session_jwt, get_admin_club_id, get_current_user, get_user_roles, safe_next
 from infrastructure.routers.operator_auth import register_template_globals
 from infrastructure.public_tournament import build_ics, build_public_view
 from usecases.tournament_usecase import GetAllTournamentsUseCase, GetTournamentUseCase
@@ -28,6 +28,7 @@ db = init_firestore()
 class GoogleAuthRequest(BaseModel):
     idToken: str
     inviteToken: Optional[str] = None
+    next: Optional[str] = None  # page to go back to after logging in
 
 class CompleteProfileRequest(BaseModel):
     idToken: str
@@ -35,6 +36,7 @@ class CompleteProfileRequest(BaseModel):
     lastname: str
     birthday: str
     inviteToken: Optional[str] = None
+    next: Optional[str] = None
 
 
 # ── JWT SESSION HELPERS ────────────────────────────────────────────────────────
@@ -161,7 +163,7 @@ async def google_auth_check(payload: GoogleAuthRequest, response: Response):
                 secure=False,  # Set to True in production with HTTPS
                 samesite="lax",
             )
-            return {"exists": True, "redirectUrl": "/"}
+            return {"exists": True, "redirectUrl": safe_next(payload.next)}
         else:
             return {"exists": False, "redirectUrl": "/register"}
 
@@ -219,7 +221,7 @@ async def complete_profile(payload: CompleteProfileRequest, response: Response):
             samesite="lax",
         )
 
-        return {"message": "Profile complete", "redirectUrl": "/"}
+        return {"message": "Profile complete", "redirectUrl": safe_next(payload.next)}
     except HTTPException as e:
         raise e
     except Exception as e:
@@ -277,7 +279,7 @@ async def main_page(
 @router.get("/login")
 async def login_page(request: Request, user: Optional[dict] = Depends(get_current_user)):
     if user:
-        return RedirectResponse(url="/")
+        return RedirectResponse(url=safe_next(request.query_params.get("next")))
     return templates.TemplateResponse(request, "login.html", {"request": request, "user": None})
 
 

@@ -89,7 +89,9 @@ def download_tournament_document(
     user: Optional[dict] = Depends(get_current_user),
 ):
     if not user or not user.get("uid"):
-        return RedirectResponse("/login", status_code=303)
+        from urllib.parse import quote
+        back = f"/tournaments/{tournament_id}#documents"
+        return RedirectResponse("/login?next=" + quote(back, safe=""), status_code=303)
     record = docs.get_document(tournament_id, doc_id)
     if not record or not record.get("path"):
         raise HTTPException(status_code=404, detail="Document not found")

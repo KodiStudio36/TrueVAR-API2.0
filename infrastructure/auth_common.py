@@ -43,6 +43,30 @@ def decode_session_jwt(token: str) -> Optional[dict]:
         return None
 
 
+_NO_RETURN_PATHS = ("/login", "/register", "/logout")
+
+
+def safe_next(value: Optional[str], default: str = "/") -> str:
+    """Where to send someone after logging in: only a path on this site
+    ("/tournaments/abc#documents"), never another host ("//evil.com",
+    "https://…", "/\\evil.com") and never back to the login pages."""
+    value = (value or "").strip()
+    if (not value.startswith("/") or value.startswith("//") or "\\" in value
+            or any(ord(c) < 32 for c in value) or len(value) > 2000):
+        return default
+    path = value.split("?", 1)[0].split("#", 1)[0].rstrip("/") or "/"
+    if path in _NO_RETURN_PATHS:
+        return default
+    return value
+
+
+def login_url(request: Request) -> str:
+    """/login?next=<this page> — for server-side "log in first" redirects."""
+    from urllib.parse import quote
+    here = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    return "/login?next=" + quote(here, safe="")
+
+
 async def get_current_user(request: Request) -> Optional[dict]:
     session_cookie = request.cookies.get(SESSION_COOKIE_NAME)
     if not session_cookie:

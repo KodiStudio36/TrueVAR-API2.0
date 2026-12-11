@@ -1148,6 +1148,24 @@
     <script>
         if (!tvConsent.get()) document.getElementById("cookieBanner").hidden = false;
     </script>
+    <script>
+        // Every plain "Log in" link brings you back to this page afterwards:
+        // /login → /login?next=<this page>. Rewritten when it's about to be
+        // followed, so the current #hash (e.g. #documents) is included.
+        (function () {
+            if (/^\/(login|register)\/?$/.test(location.pathname)) return;
+            const withNext = (a) => {
+                if (a.getAttribute("href") !== "/login" && !a.hasAttribute("data-login-next")) return;
+                a.setAttribute("data-login-next", "");
+                a.href = "/login?next=" + encodeURIComponent(location.pathname + location.search + location.hash);
+            };
+            ["mousedown", "touchstart", "keydown", "click"].forEach(ev => document.addEventListener(ev, (e) => {
+                const a = e.target.closest && e.target.closest("a");
+                if (a) withNext(a);
+            }, { capture: true, passive: true }));
+            document.querySelectorAll('a[href="/login"]').forEach(withNext);
+        })();
+    </script>
 </body>
 
 </html>

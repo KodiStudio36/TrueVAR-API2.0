@@ -59,7 +59,8 @@
             firstname: document.getElementById("firstname").value,
             lastname: document.getElementById("lastname").value,
             birthday: document.getElementById("birthday").value,
-            inviteToken: inviteToken || null
+            inviteToken: inviteToken || null,
+            next: sessionStorage.getItem("loginNext") || null
         };
 
         try {
@@ -73,6 +74,7 @@
 
             if (response.ok) {
                 sessionStorage.removeItem("inviteToken");
+                sessionStorage.removeItem("loginNext");
                 window.location.href = data.redirectUrl;
             } else {
                 throw new Error(data.detail || "Registration failed.");

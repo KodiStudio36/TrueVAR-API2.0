@@ -1966,7 +1966,7 @@ Downloads go through /tournaments/{id}/documents/{docId}: login required. #}
                 — or create one for free — and come back to this page to download the file.</p>
             <div class="t-login-box-actions">
                 <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Cancel</button>
-                <a href="/login" class="btn btn-primary">Log in</a>
+                <a href="/login" class="btn btn-primary" id="docLoginBtn">Log in</a>
             </div>
         </div>
     </dialog>
@@ -1975,6 +1975,9 @@ Downloads go through /tournaments/{id}/documents/{docId}: login required. #}
             const box = document.getElementById("docLoginBox");
             if (!box || typeof box.showModal !== "function") return true;  // old browser: plain link to /login
             document.getElementById("docLoginName").textContent = link.dataset.docName || "";
+            // Back to this tournament's Documents tab after logging in.
+            document.getElementById("docLoginBtn").href =
+                "/login?next=" + encodeURIComponent(location.pathname + "#documents");
             box.showModal();
             return false;
         }

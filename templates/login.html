@@ -223,6 +223,10 @@
     firebase.initializeApp(firebaseConfig);
 
     const urlParams = new URLSearchParams(window.location.search);
+    // Page to return to after logging in (/login?next=/tournaments/…).
+    // Kept in sessionStorage so it survives the detour through /register.
+    if (urlParams.get("next")) sessionStorage.setItem("loginNext", urlParams.get("next"));
+    else sessionStorage.removeItem("loginNext");
     const inviteToken = urlParams.get('token') || sessionStorage.getItem("inviteToken");
 
     if (inviteToken) {
@@ -251,7 +255,8 @@
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     idToken: idToken,
-                    inviteToken: tokenToSubmit || null
+                    inviteToken: tokenToSubmit || null,
+                    next: sessionStorage.getItem("loginNext") || null
                 })
             });
 
@@ -260,6 +265,7 @@
             if (response.ok) {
                 // Clear the invite token after successful use
                 sessionStorage.removeItem("inviteToken");
+                if (data.exists) sessionStorage.removeItem("loginNext");
                 window.location.href = data.redirectUrl;
             } else {
                 throw new Error(data.detail || "Authentication failed.");

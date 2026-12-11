@@ -34,6 +34,7 @@ from infrastructure.routers.api_router import (
     get_current_user,
     get_user_roles,
 )
+from infrastructure.auth_common import login_url
 
 router = APIRouter(tags=["Settings & Clubs"])
 templates = Jinja2Templates(directory="templates")
@@ -93,7 +94,7 @@ def _reissue_session(user: dict, response: Response) -> None:
 @router.get("/settings")
 async def settings_page(request: Request, user: Optional[dict] = Depends(get_current_user)):
     if not user:
-        return RedirectResponse(url="/login", status_code=303)
+        return RedirectResponse(url=login_url(request), status_code=303)
 
     admin_club_id = get_admin_club_id(user)
     club_name = None
@@ -114,7 +115,7 @@ async def settings_page(request: Request, user: Optional[dict] = Depends(get_cur
 @router.get("/clubs/new")
 async def create_club_page(request: Request, user: Optional[dict] = Depends(get_current_user)):
     if not user:
-        return RedirectResponse(url="/login", status_code=303)
+        return RedirectResponse(url=login_url(request), status_code=303)
     if get_admin_club_id(user):
         # Already administers a club — nothing to create.
         return RedirectResponse(url="/clubs/mine", status_code=303)
