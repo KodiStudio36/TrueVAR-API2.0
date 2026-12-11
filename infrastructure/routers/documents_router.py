@@ -13,6 +13,7 @@ tournaments they're assigned to). The poomsae draw, bracket builder and
 live queue post their generated PDFs here with source=poomsae_draw /
 brackets / results, after the operator confirms.
 """
+import unicodedata
 from typing import List, Optional
 from urllib.parse import quote
 
@@ -89,8 +90,7 @@ def download_tournament_document(
     user: Optional[dict] = Depends(get_current_user),
 ):
     if not user or not user.get("uid"):
-        from urllib.parse import quote
-        back = f"/tournaments/{tournament_id}#documents"
+        back =f"/tournaments/{tournament_id}#documents"
         return RedirectResponse("/login?next=" + quote(back, safe=""), status_code=303)
     record = docs.get_document(tournament_id, doc_id)
     if not record or not record.get("path"):
@@ -100,11 +100,16 @@ def download_tournament_document(
     except Exception:
         raise HTTPException(status_code=404, detail="The file is missing from storage.")
     file_name = record.get("fileName") or "document"
+    # Plain filename= must be latin-1-safe for the header; filename* carries the real UTF-8 name.
+    ascii_name = (
+        unicodedata.normalize("NFKD", file_name).encode("ascii", "ignore").decode("ascii")
+        .replace('"', "").replace("\\", "").replace("\r", "").replace("\n", "")
+    ) or "document"
     return Response(
         content=data,
         media_type=record.get("contentType") or "application/octet-stream",
         headers={
-            "Content-Disposition": f"attachment; filename=\"{file_name}\"; filename*=UTF-8''{quote(file_name)}",
+            "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(file_name, safe='')}",
             "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
         },

@@ -38,6 +38,73 @@ Schedule Board cards either. #}
 
 <div class="t-wrapper">
 
+    {% set card_documents %}
+    {# ═══════════════════════════════════════════════════════════════════════════
+    DOCUMENTS — section inside the header card; files on the public tournament page (Documents tab),
+    stored in Firebase Storage (infrastructure/tournament_documents.py). Only
+    logged-in users can download them. "Auto" ones are published from the
+    poomsae draw, the bracket push and Compute Results; each replaces its
+    previous version.
+    ═══════════════════════════════════════════════════════════════════════════ #}
+    <section class="t-docs" id="documents-card" data-tournament="{{ tournament.id }}" aria-labelledby="t-docs-title">
+        <div class="t-docs-head">
+            <h2 class="t-docs-title" id="t-docs-title">Documents</h2>
+            <a href="/tournaments/{{ tournament.id }}#documents" target="_blank" class="text-link">View public page ↗</a>
+        </div>
+
+        {% if documents %}
+        {% set can_reorder = can_documents and documents | length > 1 %}
+        <ul class="doc-list{% if can_reorder %} is-sortable{% endif %}" id="doc-list">
+            {% for d in documents %}
+            <li class="doc-row" data-doc="{{ d.id }}">
+                {% if can_reorder %}
+                <span class="doc-handle" draggable="true" title="Drag to reorder (or focus and use ↑ / ↓)"
+                    aria-label="Reorder {{ d.name }}" role="button" tabindex="0">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg>
+                </span>
+                {% endif %}
+                <span class="doc-kind">{{ d.kind }}</span>
+                <span class="doc-main">
+                    <a class="doc-name" href="/tournaments/{{ tournament.id }}/documents/{{ d.id }}">{{ d.name }}</a>
+                    <span class="doc-meta">
+                        {% if d.auto %}<span class="doc-auto" title="Published automatically — replaced on the next publish">Auto</span>{% endif %}
+                        {{ d.fileName }}{% if d.size %} · {{ d.size }}{% endif %}
+                        {% if d.uploadedAt %} · <time class="doc-time" datetime="{{ d.uploadedAt }}">{{ d.uploadedAt[:10] }}</time>{% endif %}
+                        {% if d.uploadedByName %} · {{ d.uploadedByName }}{% endif %}
+                    </span>
+                </span>
+                {% if can_documents %}
+                <button type="button" class="doc-remove" aria-label="Remove {{ d.name }}" title="Remove">×</button>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-muted" style="margin:0 0 1rem;">No documents yet. Add the invitation, rules or a schedule —
+            they show on the public tournament page for logged-in users.</p>
+        {% endif %}
+
+        {% if can_documents %}
+        <form class="doc-upload" id="doc-upload">
+            <label class="doc-drop" id="doc-drop">
+                <input type="file" id="doc-file" required
+                    accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.csv,.txt">
+                <span class="doc-drop-text" id="doc-drop-text"><strong>Choose a file</strong> or drop it here ·
+                    PDF, image, Word, Excel, CSV · max 25 MB</span>
+            </label>
+            <div class="doc-upload-row">
+                <input type="text" id="doc-name" maxlength="150" placeholder="Display name (optional), e.g. Invitation"
+                    aria-label="Display name">
+                <button type="submit" class="btn btn-primary btn-sm" id="doc-submit">Upload</button>
+            </div>
+        </form>
+        <p class="doc-hint">{% if documents | length > 1 %}Drag the handles to set the order the files show in on the public page.
+            {% endif %}Poomsae draw, brackets and results are offered here automatically after you draw,
+            push brackets or compute results.</p>
+        {% endif %}
+    </section>
+    {% endset %}
+
     {# ═══════════════════════════════════════════════════════════════════════════
     TOURNAMENT HEADER CARD
     ═══════════════════════════════════════════════════════════════════════════ #}
@@ -178,6 +245,8 @@ Schedule Board cards either. #}
             {% endfor %}
         </nav>
         {% endif %}
+
+        {{ card_documents }}
 
     </div>{# /card-panel #}
 
@@ -487,76 +556,6 @@ Schedule Board cards either. #}
     </div>
     {% endset %}
 
-    {% set card_documents %}
-    {# ═══════════════════════════════════════════════════════════════════════════
-    DOCUMENTS CARD — files on the public tournament page (Documents tab),
-    stored in Firebase Storage (infrastructure/tournament_documents.py). Only
-    logged-in users can download them. "Auto" ones are published from the
-    poomsae draw, the bracket push and Compute Results; each replaces its
-    previous version.
-    ═══════════════════════════════════════════════════════════════════════════ #}
-    <div class="card-panel" id="documents-card" data-tournament="{{ tournament.id }}">
-        <div class="panel-header" style="margin-bottom:1rem">
-            <div class="panel-title-group">
-                <span class="panel-eyebrow">Public page</span>
-                <h2 class="panel-title" style="font-size:1.4rem">Documents</h2>
-            </div>
-            <a href="/tournaments/{{ tournament.id }}#documents" target="_blank" class="text-link">View public page ↗</a>
-        </div>
-
-        {% if documents %}
-        {% set can_reorder = can_documents and documents | length > 1 %}
-        <ul class="doc-list{% if can_reorder %} is-sortable{% endif %}" id="doc-list">
-            {% for d in documents %}
-            <li class="doc-row" data-doc="{{ d.id }}">
-                {% if can_reorder %}
-                <span class="doc-handle" draggable="true" title="Drag to reorder (or focus and use ↑ / ↓)"
-                    aria-label="Reorder {{ d.name }}" role="button" tabindex="0">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg>
-                </span>
-                {% endif %}
-                <span class="doc-kind">{{ d.kind }}</span>
-                <span class="doc-main">
-                    <a class="doc-name" href="/tournaments/{{ tournament.id }}/documents/{{ d.id }}">{{ d.name }}</a>
-                    <span class="doc-meta">
-                        {% if d.auto %}<span class="doc-auto" title="Published automatically — replaced on the next publish">Auto</span>{% endif %}
-                        {{ d.fileName }}{% if d.size %} · {{ d.size }}{% endif %}
-                        {% if d.uploadedAt %} · <time class="doc-time" datetime="{{ d.uploadedAt }}">{{ d.uploadedAt[:10] }}</time>{% endif %}
-                        {% if d.uploadedByName %} · {{ d.uploadedByName }}{% endif %}
-                    </span>
-                </span>
-                {% if can_documents %}
-                <button type="button" class="doc-remove" aria-label="Remove {{ d.name }}" title="Remove">×</button>
-                {% endif %}
-            </li>
-            {% endfor %}
-        </ul>
-        {% else %}
-        <p class="text-muted" style="margin:0 0 1rem;">No documents yet. Add the invitation, rules or a schedule —
-            they show on the public tournament page for logged-in users.</p>
-        {% endif %}
-
-        {% if can_documents %}
-        <form class="doc-upload" id="doc-upload">
-            <label class="doc-drop" id="doc-drop">
-                <input type="file" id="doc-file" required
-                    accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.csv,.txt">
-                <span class="doc-drop-text" id="doc-drop-text"><strong>Choose a file</strong> or drop it here ·
-                    PDF, image, Word, Excel, CSV · max 25 MB</span>
-            </label>
-            <div class="doc-upload-row">
-                <input type="text" id="doc-name" maxlength="150" placeholder="Display name (optional), e.g. Invitation"
-                    aria-label="Display name">
-                <button type="submit" class="btn btn-primary btn-sm" id="doc-submit">Upload</button>
-            </div>
-        </form>
-        <p class="doc-hint">{% if documents | length > 1 %}Drag the handles to set the order the files show in on the public page.
-            {% endif %}Poomsae draw, brackets and results are offered here automatically after you draw,
-            push brackets or compute results.</p>
-        {% endif %}
-    </div>
-    {% endset %}
-
     {% set card_marketing %}
     {# ═══════════════════════════════════════════════════════════════════════════
     MARKETING CARD — social-media result images (cover, medal table, podiums)
@@ -713,7 +712,6 @@ Schedule Board cards either. #}
     {% set cards = {"matches": card_matches, "categories": card_categories, "draw": card_draw,
     "operators": card_operators, "equipment": card_equipment} %}
     {% for key in card_order %}{{ cards[key] }}{% endfor %}
-    {{ card_documents }}
     {{ card_board }}
     {{ card_marketing }}
     {{ card_youtube }}
@@ -1405,7 +1403,13 @@ STYLES
         margin: 1.5rem 0;
     }
 
-    /* ── Documents card ─────────────────────────────────────────── */
+    /* ── Documents (section of the header card) ─────────────────── */
+    .t-docs { margin-top: 1.6rem; padding-top: 1.25rem; border-top: 1px solid var(--border); }
+    .t-docs-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: .8rem; }
+    .t-docs-title {
+        margin: 0; font-size: .7rem; font-weight: 700; text-transform: uppercase;
+        letter-spacing: .07em; color: var(--muted);
+    }
     .doc-list { list-style: none; margin: 0 0 1.1rem; padding: 0; display: flex; flex-direction: column; gap: .45rem; }
     .doc-row {
         display: flex; align-items: center; gap: .8rem;
