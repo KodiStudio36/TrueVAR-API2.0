@@ -17,29 +17,32 @@
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="{{ v.title }}">
 <meta name="twitter:description" content="{{ v.description }}">
-<link rel="stylesheet" href="/static/css/tournament-public.css">
+<link rel="stylesheet" href="/static/css/tournament-public.css?v={{ static_v }}">
 {% endblock %}
 
-{% macro tba(value) %}{% if value %}{{ value }}{% else %}<span class="t-tba">To be announced</span>{% endif %}{% endmacro %}
+{% macro tba(value) %}{% if value %}{{ value }}{% else %}<span class="t-tba">To be announced</span>{% endif %}{%
+endmacro %}
 
 {% block content %}
 
 {# Status line the server renders first; the page script keeps it live
 (countdown, "full", deadline passing while the page is open). #}
 {% set phase_text = {
-    "open": ("Registration open", "Closes " ~ v.deadline.label if v.deadline else "No registration deadline set"),
-    "closing": ("Registration closes soon", "Closes " ~ v.deadline.label if v.deadline else ""),
-    "closed": ("Registration closed", "Competition starts " ~ v.start.label ~ ", " ~ v.start.time ~ " " ~ v.start.tz if v.start else ""),
-    "today": ("Competition day", "Starts at " ~ v.start.time ~ " " ~ v.start.tz if v.start else ""),
-    "finished": ("Tournament finished", "Held on " ~ v.start.label if v.start else ""),
-    "external": ("Registration on another site", "This tournament takes registrations outside TrueVAR."),
-    "none": ("Registration isn't open on TrueVAR", "Check back later or contact the organiser."),
+"open": ("Registration open", "Closes " ~ v.deadline.label if v.deadline else "No registration deadline set"),
+"closing": ("Registration closes soon", "Closes " ~ v.deadline.label if v.deadline else ""),
+"closed": ("Registration closed", "Competition starts " ~ v.start.label ~ ", " ~ v.start.time ~ " " ~ v.start.tz if
+v.start else ""),
+"today": ("Competition day", "Starts at " ~ v.start.time ~ " " ~ v.start.tz if v.start else ""),
+"finished": ("Tournament finished", "Held on " ~ v.start.label if v.start else ""),
+"external": ("Registration on another site", "This tournament takes registrations outside TrueVAR."),
+"none": ("Registration isn't open on TrueVAR", "Check back later or contact the organiser."),
 } %}
 
 <a href="/" class="t-back">&larr; All tournaments</a>
 
 <header class="t-hero t-reveal" style="--disc: {{ v.color }};">
-    <div class="t-stub" {% if v.start %}aria-label="{{ v.start.label }}, {{ v.start.time }} {{ v.start.tz }}" {% endif %}>
+    <div class="t-stub" {% if v.start %}aria-label="{{ v.start.label }}, {{ v.start.time }} {{ v.start.tz }}" {% endif
+        %}>
         {% if v.start %}
         <span class="t-stub-wd">{{ v.start.weekday }}</span>
         <span class="t-stub-day">{{ v.start.day }}</span>
@@ -55,31 +58,44 @@
         <div class="t-kicker">
             <span class="t-disc-dot" aria-hidden="true"></span>
             <span>{{ v.sport or "Tournament" }}{% if v.discipline %} · {{ v.discipline }}{% endif %}</span>
-            {% if v.split and v.split.day %}<span class="t-daytag">Day {{ v.split.day }} of {{ v.split.days }}</span>{% endif %}
+            {% if v.split and v.split.day %}<span class="t-daytag">Day {{ v.split.day }} of {{ v.split.days }}</span>{%
+            endif %}
         </div>
 
         <h1 class="t-title">{{ v.title }}</h1>
 
         <ul class="t-facts">
             <li>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z" />
+                    <circle cx="12" cy="9.5" r="2.5" />
+                </svg>
                 {% if info.venue %}{{ info.venue }}, {% endif %}{{ v.location }}
             </li>
             {% if v.start %}
             <li>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 7v5l3 2" />
+                </svg>
                 {{ v.start.label }}, {{ v.start.time }} {{ v.start.tz }}
             </li>
             {% endif %}
             {% if v.courts %}
             <li>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1"/><path d="M12 5v14M3 12h18"/></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="3" y="5" width="18" height="14" rx="1" />
+                    <path d="M12 5v14M3 12h18" />
+                </svg>
                 {{ v.courts }}
             </li>
             {% endif %}
             {% if v.stream %}
             <li>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="3"/><path d="m10 9.5 4.5 2.5-4.5 2.5z"/></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="2.5" y="5.5" width="19" height="13" rx="3" />
+                    <path d="m10 9.5 4.5 2.5-4.5 2.5z" />
+                </svg>
                 Streamed live
             </li>
             {% endif %}
@@ -89,7 +105,10 @@
             {% if v.start %}
             <details class="t-cal">
                 <summary class="t-action">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="3.5" y="5" width="17" height="15" rx="2" />
+                        <path d="M3.5 10h17M8 3v4M16 3v4" />
+                    </svg>
                     Add to calendar
                 </summary>
                 <div class="t-cal-menu">
@@ -101,13 +120,22 @@
             {% if tournament.isRegistrationOpen and contact.whatsapp_community %}
             <a class="t-action t-action--wa" href="{{ contact.whatsapp_community }}" target="_blank" rel="noopener"
                 title="Official WhatsApp channel: draws, brackets and schedules">
-                <svg viewBox="0 0 24 24" aria-hidden="true" class="t-fill"><path fill="#25d366" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2c-1.5 0-3-.4-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.4.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 2.9 2.9 0 0 0-.9 2.2 5 5 0 0 0 1.1 2.7 11.4 11.4 0 0 0 4.4 3.9c1.6.7 2.3.7 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg>
-                Official communication
+                <svg viewBox="0 0 24 24" aria-hidden="true" class="t-fill">
+                    <path fill="#25d366"
+                        d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2c-1.5 0-3-.4-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.4.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 2.9 2.9 0 0 0-.9 2.2 5 5 0 0 0 1.1 2.7 11.4 11.4 0 0 0 4.4 3.9c1.6.7 2.3.7 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z" />
+                </svg>
+                Official Communication
             </a>
             {% endif %}
             {% if tournament.playlistId %}
-            <a class="t-action t-action--yt" href="https://www.youtube.com/playlist?list={{ tournament.playlistId | urlencode }}" target="_blank" rel="noopener">
-                <svg viewBox="0 0 24 24" aria-hidden="true" class="t-fill"><path fill="#e00000" d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8Z"/><path fill="#fff" d="M9.8 15.1V8.9L15.6 12l-5.8 3.1Z"/></svg>
+            <a class="t-action t-action--yt"
+                href="https://www.youtube.com/playlist?list={{ tournament.playlistId | urlencode }}" target="_blank"
+                rel="noopener">
+                <svg viewBox="0 0 24 24" aria-hidden="true" class="t-fill">
+                    <path fill="#e00000"
+                        d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8Z" />
+                    <path fill="#fff" d="M9.8 15.1V8.9L15.6 12l-5.8 3.1Z" />
+                </svg>
                 Watch live &amp; replays
             </a>
             {% endif %}
@@ -132,11 +160,13 @@
     </div>
     <span class="t-status-clock" id="statusClock" hidden></span>
     {% if v.phase == "external" or (not tournament.isRegistrationOpen and v.externalUrl) %}
-    <a href="{{ v.externalUrl }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary t-status-cta">Go to registration ↗</a>
+    <a href="{{ v.externalUrl }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary t-status-cta">Go to
+        registration ↗</a>
     {% endif %}
     {% if tournament.isRegistrationOpen and v.maxEntries %}
     <div class="t-capacity" id="capacity">
-        <div class="t-capacity-bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{ v.maxEntries }}" id="capacityBar">
+        <div class="t-capacity-bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{ v.maxEntries }}"
+            id="capacityBar">
             <span id="capacityFill"></span>
         </div>
         <span class="t-capacity-label" id="capacityLabel">– / {{ v.maxEntries }} entries</span>
@@ -160,705 +190,725 @@ its own. #hash in the URL (#categories / #documents) picks the tab. #}
 </div>
 
 <div class="t-panel" id="panel-categories" role="tabpanel" aria-labelledby="tab-categories">
-<section id="categories">
-    <div id="categoriesContainer">
-        <div class="panel" style="padding: clamp(0.9rem, 3vw, 1.5rem);">
-            <p class="text-muted">Loading categories…</p>
+    <section id="categories">
+        <div id="categoriesContainer">
+            <div class="panel" style="padding: clamp(0.9rem, 3vw, 1.5rem);">
+                <p class="text-muted">Loading categories…</p>
+            </div>
         </div>
-    </div>
-</section>
+    </section>
 
-<!-- ── REGISTRATION MODAL ──────────────────────────────────────────── -->
-<div id="registerOverlay" class="hidden"
-    style="position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 1.5rem;">
-    <div class="panel" style="padding: 2rem; max-width: 520px; width: 100%; max-height: 85vh; overflow-y: auto;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
-            <h3 style="margin: 0;">Register</h3>
-            <a href="/athletes/new" target="_blank" rel="noopener" title="Opens in a new tab — come back here and search for the new athlete" class="btn btn-secondary"
-                style="font-size: 0.8rem; padding: 0.3rem 0.75rem; text-decoration: none; border: 1px solid var(--border); background: var(--bg-alt); color: var(--ink); border-radius: 6px;">
-                + Create Athlete ↗
-            </a>
-        </div>
-        <p id="registerDivisionLabel" class="text-muted" style="font-size: 0.95rem; margin-bottom: 1rem;"></p>
+    <!-- ── REGISTRATION MODAL ──────────────────────────────────────────── -->
+    <div id="registerOverlay" class="hidden"
+        style="position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 1.5rem;">
+        <div class="panel" style="padding: 2rem; max-width: 520px; width: 100%; max-height: 85vh; overflow-y: auto;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
+                <h3 style="margin: 0;">Register</h3>
+                <a href="/athletes/new" target="_blank" rel="noopener"
+                    title="Opens in a new tab — come back here and search for the new athlete" class="btn btn-secondary"
+                    style="font-size: 0.8rem; padding: 0.3rem 0.75rem; text-decoration: none; border: 1px solid var(--border); background: var(--bg-alt); color: var(--ink); border-radius: 6px;">
+                    + Create Athlete ↗
+                </a>
+            </div>
+            <p id="registerDivisionLabel" class="text-muted" style="font-size: 0.95rem; margin-bottom: 1rem;"></p>
 
-        <!-- STEP 1: search the club roster -->
-        <div id="searchStep">
-            <div id="pickedAthletesBar" class="hidden"
-                style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.9rem;"></div>
+            <!-- STEP 1: search the club roster -->
+            <div id="searchStep">
+                <div id="pickedAthletesBar" class="hidden"
+                    style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.9rem;"></div>
 
-            <label class="field-label" for="athleteSearchInput">Search your club roster</label>
-            <input type="text" id="athleteSearchInput" placeholder="Type a first or last name…"
-                oninput="onSearchInput()" autocomplete="off" style="margin-bottom: 0.35rem;">
-            <p id="searchHint" class="text-muted" style="font-size: 0.82rem; margin-bottom: 1rem;">
-                Every athlete in your club roster is shown — age and gender are matched automatically once you pick one.
+                <label class="field-label" for="athleteSearchInput">Search your club roster</label>
+                <input type="text" id="athleteSearchInput" placeholder="Type a first or last name…"
+                    oninput="onSearchInput()" autocomplete="off" style="margin-bottom: 0.35rem;">
+                <p id="searchHint" class="text-muted" style="font-size: 0.82rem; margin-bottom: 1rem;">
+                    Every athlete in your club roster is shown — age and gender are matched automatically once you pick
+                    one.
+                </p>
+
+                <div id="searchResults" class="hidden"
+                    style="min-height: 3rem; max-height: 260px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px;">
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; margin-top: 1.25rem;">
+                    <button type="button" onclick="closeRegisterModal()"
+                        style="background: none; border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 1.25rem; cursor: pointer;">
+                        Cancel
+                    </button>
+                </div>
+            </div>
+
+            <!-- STEP 2: resolve division (if ambiguous) / weight bracket (if ambiguous), then confirm -->
+            <div id="confirmStep" class="hidden">
+                <div id="confirmSummary" style="font-size: 0.95rem;"></div>
+
+                <div style="display: flex; gap: 0.75rem; margin-top: 1.5rem;">
+                    <button type="button" id="confirmSubmitBtn" class="btn btn-primary" style="flex: 1;" disabled
+                        onclick="confirmRegistration()">
+                        Confirm Registration
+                    </button>
+                    <button type="button" onclick="backToSearch()"
+                        style="flex: 0 0 auto; background: none; border: 1px solid var(--border); border-radius: 6px; padding: 0 1.25rem; cursor: pointer;">
+                        Back
+                    </button>
+                </div>
+            </div>
+
+            <p id="registerMsg" class="hidden"
+                style="background: var(--blue-bg); color: var(--blue-text); border-radius: 6px; padding: 0.85rem 1rem; font-size: 0.95rem; margin-top: 1.25rem;">
             </p>
-
-            <div id="searchResults" class="hidden"
-                style="min-height: 3rem; max-height: 260px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px;">
-            </div>
-
-            <div style="display: flex; justify-content: flex-end; margin-top: 1.25rem;">
-                <button type="button" onclick="closeRegisterModal()"
-                    style="background: none; border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 1.25rem; cursor: pointer;">
-                    Cancel
-                </button>
-            </div>
         </div>
-
-        <!-- STEP 2: resolve division (if ambiguous) / weight bracket (if ambiguous), then confirm -->
-        <div id="confirmStep" class="hidden">
-            <div id="confirmSummary" style="font-size: 0.95rem;"></div>
-
-            <div style="display: flex; gap: 0.75rem; margin-top: 1.5rem;">
-                <button type="button" id="confirmSubmitBtn" class="btn btn-primary" style="flex: 1;" disabled
-                    onclick="confirmRegistration()">
-                    Confirm Registration
-                </button>
-                <button type="button" onclick="backToSearch()"
-                    style="flex: 0 0 auto; background: none; border: 1px solid var(--border); border-radius: 6px; padding: 0 1.25rem; cursor: pointer;">
-                    Back
-                </button>
-            </div>
-        </div>
-
-        <p id="registerMsg" class="hidden"
-            style="background: var(--blue-bg); color: var(--blue-text); border-radius: 6px; padding: 0.85rem 1rem; font-size: 0.95rem; margin-top: 1.25rem;">
-        </p>
     </div>
-</div>
-{% endif %}
+    {% endif %}
 
-{# ═══════════════════════════════════════════════════════════════════════
-ROSTER ROW STYLES — fixed-width placement badge so "1st"/"2nd"/"11th"
-labels of different lengths don't stair-step the athlete names below
-them, and a real @media rule (not JS) to hide the club name on narrow
-viewports. Being plain CSS, this reacts live the instant the viewport
-crosses 440px — resizing a desktop window or rotating a phone toggles it
-immediately, with no resize listener or re-render needed.
-═══════════════════════════════════════════════════════════════════════ #}
-<style>
-    .roster-place-badge {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-width: 44px;
-        padding: 0.1rem 0.4rem;
-        border-radius: 999px;
-        white-space: nowrap;
-        box-sizing: border-box;
-        flex-shrink: 0;
-    }
-
-    .para-chip {
-        display: inline-block;
-        margin-left: 0.4rem;
-        font-size: 0.72rem;
-        font-weight: 600;
-        padding: 0.05rem 0.45rem;
-        border-radius: 999px;
-        background: var(--blue-bg);
-        color: var(--blue-text);
-        vertical-align: middle;
-    }
-
-    @media (max-width: 439px) {
-        .roster-club {
-            display: none;
+    {# ═══════════════════════════════════════════════════════════════════════
+    ROSTER ROW STYLES — fixed-width placement badge so "1st"/"2nd"/"11th"
+    labels of different lengths don't stair-step the athlete names below
+    them, and a real @media rule (not JS) to hide the club name on narrow
+    viewports. Being plain CSS, this reacts live the instant the viewport
+    crosses 440px — resizing a desktop window or rotating a phone toggles it
+    immediately, with no resize listener or re-render needed.
+    ═══════════════════════════════════════════════════════════════════════ #}
+    <style>
+        .roster-place-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 44px;
+            padding: 0.1rem 0.4rem;
+            border-radius: 999px;
+            white-space: nowrap;
+            box-sizing: border-box;
+            flex-shrink: 0;
         }
-    }
-</style>
 
-<script src="/static/js/truevar-lib.js"></script>
-<script>
-    const TOURNAMENT_ID = "{{ tournament.id }}";
-    const TOURNAMENT_SPORT = "{{ tournament.sport | default('') | lower }}";
-    const TOURNAMENT_DISCIPLINE = "{{ tournament.discipline | default('') | lower }}";
-
-    // Check if the current logged-in user has an 'ADMIN' role in any club
-    const IS_CLUB_ADMIN = {{ 'true' if (user and user.roles and 'ADMIN' in user.roles.values()) else 'false' }};
-    // The specific club this admin runs, if any — used to gate the Edit
-    // button on each roster entry (only entries from YOUR club are
-    // editable). Server-side re-checks this on every write; this is
-    // purely for hiding a button that would 403 anyway.
-    const ADMIN_CLUB_ID = "{{ admin_club_id | default('') }}";
-
-    // ── REGISTRATION DEADLINE ─────────────────────────────────────────
-    // settings.registrationDeadline is stored as an ISO string (UTC when it
-    // has no offset — same rule as _check_registration_window on the
-    // server). After it passes, clubs can still REMOVE their entries but
-    // can no longer register new ones or edit (move) existing ones. The
-    // server enforces the same thing; this only hides the buttons.
-    const REGISTRATION_DEADLINE_RAW = {{ ((tournament.settings.registrationDeadline if (tournament.settings and tournament.settings.registrationDeadline) else '') | string) | tojson }};
-    const REGISTRATION_DEADLINE = parseDeadline(REGISTRATION_DEADLINE_RAW);
-
-    function parseDeadline(raw) {
-        if (!raw) return null;
-        let s = String(raw).trim().replace(" ", "T");
-        if (!/(Z|[+-]\d{2}:?\d{2})$/i.test(s)) s += "Z";
-        const d = new Date(s);
-        return isNaN(d.getTime()) ? null : d;
-    }
-
-    function isRegistrationClosed() {
-        return !!REGISTRATION_DEADLINE && Date.now() > REGISTRATION_DEADLINE.getTime();
-    }
-
-    // ── TOURNAMENT START ──────────────────────────────────────────────
-    // Once the tournament has started (tournaments/{id}.dateTime), clubs
-    // can't remove entries any more either. Enforced on the server too.
-    const TOURNAMENT_START = parseDeadline({{ (tournament.dateTime.isoformat() if tournament.dateTime else '') | tojson }});
-
-    function isTournamentStarted() {
-        return !!TOURNAMENT_START && Date.now() >= TOURNAMENT_START.getTime();
-    }
-
-    // A page left open across the deadline / start time updates itself
-    // (buttons disappear) without a reload. setTimeout caps at ~24.8 days.
-    [REGISTRATION_DEADLINE, TOURNAMENT_START].forEach(moment => {
-        if (!moment) return;
-        const msLeft = moment.getTime() - Date.now();
-        if (msLeft > 0 && msLeft < 2147483647) {
-            setTimeout(() => {
-                if (typeof closeRegisterModal === "function") closeRegisterModal();
-                renderCategories();
-            }, msLeft + 1000);
+        .para-chip {
+            display: inline-block;
+            margin-left: 0.4rem;
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 0.05rem 0.45rem;
+            border-radius: 999px;
+            background: var(--blue-bg);
+            color: var(--blue-text);
+            vertical-align: middle;
         }
-    });
 
-    // rank is a numeric index (0-18) into the WT belt/dan system — belt
-    // labels ("10. GUP" ... "9. DAN") come from the shared TrueVAR
-    // library so this page can't drift out of sync with
-    // create_athlete.html / club_roster.html / category_manager.html
-    // again (this used to say "10. Keup" while club_roster.html said
-    // "10. GUP" for the identical rank value).
-    function formatRank(rank) {
-        return TrueVAR.beltLabel(rank);
-    }
-
-    // Country flags come from the shared TrueVAR library (full 249-entry
-    // ISO 3166-1 alpha3->alpha2 map) instead of a page-local copy.
-    function countryFlagEmoji(alpha3) {
-        return TrueVAR.flagEmoji(alpha3);
-    }
-
-    // Renders "1st", "2nd", "3rd", "11th", etc. from an integer
-    // placement. Used to label a roster entry with the result written by
-    // the admin panel's "Compute Results" button (see
-    // tournament_router.py's compute_tournament_results_endpoint), which
-    // stores a plain integer "placement" field on each entry inside
-    // division_rosters — 1 for the category winner, 2 for the runner-up,
-    // and a shared value (e.g. both semifinal losers get 3) for anyone
-    // eliminated earlier, since this bracket format has no separate
-    // bronze-medal match.
-    // Shared places just read "3rd", "5th" (no "="). Gold / silver /
-    // bronze for 1–3; every other place is white with a thin border. The
-    // only entry of a category shows as 1st but isn't counted as a 1st in
-    // club standings (Compute Results flags it `alone`).
-    function placementBadgeHtml(placement, alone) {
-        if (placement == null) return "";
-        const c = placement === 1
-            ? { bg: "#fef3c7", fg: "#b45309", border: "transparent" }
-            : placement === 2
-                ? { bg: "#e2e8f0", fg: "#475569", border: "transparent" }
-                : placement === 3
-                    ? { bg: "#ffedd5", fg: "#c2410c", border: "transparent" }
-                    : { bg: "#ffffff", fg: "#475569", border: "#cbd5e1" };
-        const title = alone ? "Only entry in this category — not counted as a 1st place in club standings" : "";
-        return `<span class="roster-place-badge" title="${escapeHtml(title)}" style="font-weight: 700; font-size: 0.78rem; background: ${c.bg}; color: ${c.fg}; border: 1px solid ${c.border};">${escapeHtml(ordinalLabel(placement))}</span>`;
-    }
-
-    function ordinalLabel(n) {
-        const v = n % 100;
-        const suffix = (v >= 11 && v <= 13) ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th";
-        return `${n}${suffix}`;
-    }
-
-    let entryTypes = [];       // parsed from the schema — e.g. [Individual] for kyorugi, [Individual, Pairs, Team] for poomsae
-    let categoryCounts = {};   // { categoryCode: count } — fetched from the backend, not computed locally
-    let totalRegistered = 0;
-
-    async function loadCategorySchema() {
-        let dimensions = [];
-        try {
-            const res = await fetch(`/api/tournaments/${TOURNAMENT_ID}/categories`);
-            if (!res.ok) throw new Error(`Category fetch failed: ${res.status}`);
-            const data = await res.json();
-
-            // Shape: sportSchemas.<sport>.disciplines.<discipline>.dimensions.
-            // "kyorugi" is a DISCIPLINE of the sport "taekwondo", not a sport
-            // itself — sportSchemas is keyed by sport, and each sport can
-            // hold several disciplines with entirely different dimensions
-            // (poomsae has no weight brackets, but has pairs/team entries).
-            const sportSchemas = (data.categories && data.categories.sportSchemas) || {};
-            const sportKeys = Object.keys(sportSchemas);
-            const sportKey = sportSchemas[TOURNAMENT_SPORT] ? TOURNAMENT_SPORT : sportKeys[0];
-            const sportSchema = sportKey ? sportSchemas[sportKey] : {};
-
-            const disciplineSchemas = sportSchema.disciplines || {};
-            const disciplineKeys = Object.keys(disciplineSchemas);
-            const disciplineKey = disciplineSchemas[TOURNAMENT_DISCIPLINE] ? TOURNAMENT_DISCIPLINE : disciplineKeys[0];
-            const disciplineSchema = disciplineKey ? disciplineSchemas[disciplineKey] : {};
-
-            dimensions = disciplineSchema.dimensions || [];
-        } catch (err) {
-            console.error("Failed to load category schema", err);
-            dimensions = [];
+        @media (max-width: 439px) {
+            .roster-club {
+                display: none;
+            }
         }
-        entryTypes = parseCategories(dimensions);
-    }
+    </style>
 
-    // Single-document read — see get_category_counts on the backend.
-    // This is what makes the overview page O(1) instead of O(athletes).
-    async function loadCategoryCounts() {
-        try {
-            const res = await fetch(`/api/tournaments/${TOURNAMENT_ID}/category-counts`);
-            if (!res.ok) throw new Error(`Counts fetch failed: ${res.status}`);
-            const data = await res.json();
-            categoryCounts = data.categoryCounts || {};
-            totalRegistered = data.totalRegistered || 0;
-            countsLoaded = true;
-        } catch (err) {
-            console.error("Failed to load category counts", err);
-            categoryCounts = {};
-            totalRegistered = 0;
+    <script src="/static/js/truevar-lib.js?v={{ static_v }}"></script>
+    <script>
+        // "Add to calendar" menu: close on a click outside it, on Escape, or after picking an option.
+        (function () {
+            const cal = document.querySelector("details.t-cal");
+            if (!cal) return;
+            document.addEventListener("click", e => {
+                if (cal.open && !cal.contains(e.target)) cal.open = false;
+            });
+            document.addEventListener("keydown", e => {
+                if (e.key === "Escape" && cal.open) {
+                    cal.open = false;
+                    cal.querySelector("summary").focus();
+                }
+            });
+            cal.querySelectorAll(".t-cal-menu a").forEach(a =>
+                a.addEventListener("click", () => setTimeout(() => { cal.open = false; }, 0)));
+        })();
+    </script>
+    <script>
+        const TOURNAMENT_ID = "{{ tournament.id }}";
+        const TOURNAMENT_SPORT = "{{ tournament.sport | default('') | lower }}";
+        const TOURNAMENT_DISCIPLINE = "{{ tournament.discipline | default('') | lower }}";
+
+        // Check if the current logged-in user has an 'ADMIN' role in any club
+        const IS_CLUB_ADMIN = {{ 'true' if (user and user.roles and 'ADMIN' in user.roles.values()) else 'false' }};
+        // The specific club this admin runs, if any — used to gate the Edit
+        // button on each roster entry (only entries from YOUR club are
+        // editable). Server-side re-checks this on every write; this is
+        // purely for hiding a button that would 403 anyway.
+        const ADMIN_CLUB_ID = "{{ admin_club_id | default('') }}";
+
+        // ── REGISTRATION DEADLINE ─────────────────────────────────────────
+        // settings.registrationDeadline is stored as an ISO string (UTC when it
+        // has no offset — same rule as _check_registration_window on the
+        // server). After it passes, clubs can still REMOVE their entries but
+        // can no longer register new ones or edit (move) existing ones. The
+        // server enforces the same thing; this only hides the buttons.
+        const REGISTRATION_DEADLINE_RAW = {{ ((tournament.settings.registrationDeadline if (tournament.settings and tournament.settings.registrationDeadline) else '') | string) | tojson }};
+        const REGISTRATION_DEADLINE = parseDeadline(REGISTRATION_DEADLINE_RAW);
+
+        function parseDeadline(raw) {
+            if (!raw) return null;
+            let s = String(raw).trim().replace(" ", "T");
+            if (!/(Z|[+-]\d{2}:?\d{2})$/i.test(s)) s += "Z";
+            const d = new Date(s);
+            return isNaN(d.getTime()) ? null : d;
         }
-    }
 
-    async function init() {
-        {% if tournament.isRegistrationOpen %}
-        await Promise.all([loadCategorySchema(), loadCategoryCounts()]);
-        renderCategories();
-        {% endif %}
-    }
-    // Stored so openClubsOverlay() (and anything else added later) can
-    // await entryTypes/categoryCounts being ready instead of racing the
-    // page's own initial load — a click before the first fetch resolves
-    // would otherwise see an empty entryTypes and render nothing.
-    const initPromise = init();
+        function isRegistrationClosed() {
+            return !!REGISTRATION_DEADLINE && Date.now() > REGISTRATION_DEADLINE.getTime();
+        }
 
-    // ── PARSER ──────────────────────────────────────────────────────
-    // Expands the dimension schema into a tree of
-    //   entry type → age division → class (belt × para) → gender → weight bracket
-    // Only the entry-type level gets a Register button — age, class,
-    // gender, and (when unambiguous) weight are resolved automatically
-    // from whichever athlete(s) get selected in the modal.
-    //
-    // Each entry_type option may supply its own `age_options` and/or
-    // `gender_options`, which override the discipline-level `age`/
-    // `gender` dimensions just for that entry type.
-    //
-    // BELT CLASS: an entry type can declare `belt_class_options` (rank
-    // bounds `min`/`max` against the athlete's WT rank integer).
-    //
-    // PARA CLASS: an entry type can declare `requires_para: true` (only
-    // athletes with isPara may enter) and/or `para_class_options` (each
-    // with a `match_value` equal to the athlete's paraCategory, e.g.
-    // "P11"). Declaring para_class_options implies requires_para.
-    //
-    // CLASS → AGE LIMIT: a belt class may list `age_codes` — the only age
-    // divisions it exists in (e.g. Individual Class A: seniors under 30 /
-    // under 40 / under 50 / over 50; Classes B–D: under 30 / over 30). A
-    // class without `age_codes` exists in every age division.
-    //
-    // SAME PARA CLASS: `same_para_class: "class"` (or true) on a para entry
-    // type makes every member of a pair/team share the exact same
-    // paraCategory (P21 + P21); `"group"` only the same family (P21 + P23 →
-    // P2x). It works without a class split in the code, so a para pair
-    // category can stay one mixed bracket per age.
-    //
-    // Belt and para classes are folded into ONE "class" level as a cross
-    // product (the tree still calls it `beltClasses` so every existing
-    // loop over division.beltClasses → genders → weightCats keeps
-    // working). Entry types that declare neither get a single implicit
-    // class with an empty code/label, so kyorugi and standard poomsae
-    // codes are byte-for-byte identical to before.
-    // Same list as PARA_CATEGORIES in tournament_router.py and the
-    // paraCategory <select> in create_athlete.html.
-    const PARA_CATEGORIES = [
-        "P11", "P12",
-        "P21", "P22", "P23",
-        "P31", "P32", "P33", "P34", "P35",
-        "P41", "P42", "P43", "P44", "P45",
-        "P51", "P52", "P53",
-        "P60",
-        "P72",
-    ];
-    const DEFAULT_PARA_CLASS_OPTIONS = PARA_CATEGORIES.map(c => ({ code: c.toLowerCase(), label: c, match_value: c }));
+        // ── TOURNAMENT START ──────────────────────────────────────────────
+        // Once the tournament has started (tournaments/{id}.dateTime), clubs
+        // can't remove entries any more either. Enforced on the server too.
+        const TOURNAMENT_START = parseDeadline({{ (tournament.dateTime.isoformat() if tournament.dateTime else '') | tojson }});
 
-    function isParaEntryCode(code) {
-        return typeof code === "string" && code.toLowerCase().startsWith("para_");
-    }
+        function isTournamentStarted() {
+            return !!TOURNAMENT_START && Date.now() >= TOURNAMENT_START.getTime();
+        }
 
-    function parseCategories(schema) {
-        const entryDim = schema.find(d => d.key === "entry_type");
-        const ageDim = schema.find(d => d.key === "age");
-        const genderDim = schema.find(d => d.key === "gender");
-        const weightDim = schema.find(d => d.key === "weight"); // optional — some disciplines have no weight dimension at all
+        // A page left open across the deadline / start time updates itself
+        // (buttons disappear) without a reload. setTimeout caps at ~24.8 days.
+        [REGISTRATION_DEADLINE, TOURNAMENT_START].forEach(moment => {
+            if (!moment) return;
+            const msLeft = moment.getTime() - Date.now();
+            if (msLeft > 0 && msLeft < 2147483647) {
+                setTimeout(() => {
+                    if (typeof closeRegisterModal === "function") closeRegisterModal();
+                    renderCategories();
+                }, msLeft + 1000);
+            }
+        });
 
-        // Schemas written before entry_type existed get a single implicit
-        // "Individual" entry type so nothing breaks — this is exactly what
-        // kyorugi needs anyway, since it only ever has one entry type.
-        const entryOptions = (entryDim && entryDim.options && entryDim.options.length > 0)
-            ? entryDim.options
-            : [{ code: "individual", label: "Individual", participantCount: 1 }];
+        // rank is a numeric index (0-18) into the WT belt/dan system — belt
+        // labels ("10. GUP" ... "9. DAN") come from the shared TrueVAR
+        // library so this page can't drift out of sync with
+        // create_athlete.html / club_roster.html / category_manager.html
+        // again (this used to say "10. Keup" while club_roster.html said
+        // "10. GUP" for the identical rank value).
+        function formatRank(rank) {
+            return TrueVAR.beltLabel(rank);
+        }
 
-        const unit = (weightDim && weightDim.unit) || "kg";
-        const IMPLICIT_BELT_CLASS = { code: "", label: "", min: null, max: null };
-        const IMPLICIT_PARA_CLASS = { code: "", label: "", match_value: null };
+        // Country flags come from the shared TrueVAR library (full 249-entry
+        // ISO 3166-1 alpha3->alpha2 map) instead of a page-local copy.
+        function countryFlagEmoji(alpha3) {
+            return TrueVAR.flagEmoji(alpha3);
+        }
 
-        return entryOptions.map(entryOpt => {
-            const ageOptions = entryOpt.age_options || (ageDim && ageDim.options) || [];
-            const genderOptions = entryOpt.gender_options || (genderDim && genderDim.options) || [];
-            const beltClassOptions = (entryOpt.belt_class_options && entryOpt.belt_class_options.length > 0)
-                ? entryOpt.belt_class_options
-                : [IMPLICIT_BELT_CLASS];
-            // Para rules don't depend on the stored schema being updated:
-            // any entry type whose code starts with "para_" (or that sets
-            // requires_para) is para-only, and gets the full P11…P72 class
-            // list unless the schema supplies its own para_class_options
-            // (an explicit [] means "para-only, no class split").
-            // requires_para: false explicitly opts a "para_" code out.
-            const explicitParaClasses = Array.isArray(entryOpt.para_class_options) ? entryOpt.para_class_options : null;
-            const requiresPara = entryOpt.requires_para !== false && !!(
-                entryOpt.requires_para === true
-                || isParaEntryCode(entryOpt.code)
-                || (explicitParaClasses && explicitParaClasses.length > 0)
-            );
-            const paraSource = !requiresPara ? [] : (explicitParaClasses || DEFAULT_PARA_CLASS_OPTIONS);
-            const paraClassOptions = paraSource.length > 0 ? paraSource : [IMPLICIT_PARA_CLASS];
+        // Renders "1st", "2nd", "3rd", "11th", etc. from an integer
+        // placement. Used to label a roster entry with the result written by
+        // the admin panel's "Compute Results" button (see
+        // tournament_router.py's compute_tournament_results_endpoint), which
+        // stores a plain integer "placement" field on each entry inside
+        // division_rosters — 1 for the category winner, 2 for the runner-up,
+        // and a shared value (e.g. both semifinal losers get 3) for anyone
+        // eliminated earlier, since this bracket format has no separate
+        // bronze-medal match.
+        // Shared places just read "3rd", "5th" (no "="). Gold / silver /
+        // bronze for 1–3; every other place is white with a thin border. The
+        // only entry of a category shows as 1st but isn't counted as a 1st in
+        // club standings (Compute Results flags it `alone`).
+        function placementBadgeHtml(placement, alone) {
+            if (placement == null) return "";
+            const c = placement === 1
+                ? { bg: "#fef3c7", fg: "#b45309", border: "transparent" }
+                : placement === 2
+                    ? { bg: "#e2e8f0", fg: "#475569", border: "transparent" }
+                    : placement === 3
+                        ? { bg: "#ffedd5", fg: "#c2410c", border: "transparent" }
+                        : { bg: "#ffffff", fg: "#475569", border: "#cbd5e1" };
+            const title = alone ? "Only entry in this category — not counted as a 1st place in club standings" : "";
+            return `<span class="roster-place-badge" title="${escapeHtml(title)}" style="font-weight: 700; font-size: 0.78rem; background: ${c.bg}; color: ${c.fg}; border: 1px solid ${c.border};">${escapeHtml(ordinalLabel(placement))}</span>`;
+        }
 
-            // belt × para → one class level. Empty (implicit) parts add
-            // nothing to the composed code or label.
-            const classOptions = [];
-            beltClassOptions.forEach(b => paraClassOptions.forEach(p => classOptions.push({
-                code: [b.code, p.code].filter(Boolean).join("_"),
-                label: [b.label, p.label].filter(Boolean).join(" "),
-                beltCode: b.code || null,
-                paraCode: p.code || null,
-                rankMin: b.min ?? null,
-                rankMax: b.max ?? null,
-                paraMatch: p.match_value ? String(p.match_value).toUpperCase() : null,
-                ageCodes: Array.isArray(b.age_codes) ? b.age_codes : null,
-            })));
+        function ordinalLabel(n) {
+            const v = n % 100;
+            const suffix = (v >= 11 && v <= 13) ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th";
+            return `${n}${suffix}`;
+        }
 
-            const divisions = ageOptions.map(ageOpt => {
-                const beltClasses = classOptions
-                    .filter(cls => !cls.ageCodes || cls.ageCodes.includes(ageOpt.code))
-                    .map(cls => {
-                        const genders = [];
+        let entryTypes = [];       // parsed from the schema — e.g. [Individual] for kyorugi, [Individual, Pairs, Team] for poomsae
+        let categoryCounts = {};   // { categoryCode: count } — fetched from the backend, not computed locally
+        let totalRegistered = 0;
 
-                        genderOptions.forEach(genderOpt => {
-                            let weightCats;
-                            // Only the non-empty parts go into the code, so an
-                            // entry type with no belt/para class produces exactly
-                            // the same code shape as before these features.
-                            const codeBase = [ageOpt.code, cls.code, genderOpt.code].filter(Boolean).join("_");
+        async function loadCategorySchema() {
+            let dimensions = [];
+            try {
+                const res = await fetch(`/api/tournaments/${TOURNAMENT_ID}/categories`);
+                if (!res.ok) throw new Error(`Category fetch failed: ${res.status}`);
+                const data = await res.json();
 
-                            if (weightDim) {
-                                const thresholdKey = `${ageOpt.code}|${genderOpt.code}`;
-                                const thresholds = (weightDim.thresholds_by && weightDim.thresholds_by[thresholdKey]) || [];
-                                if (thresholds.length === 0) return; // no weight config for this age/gender pair — skip
+                // Shape: sportSchemas.<sport>.disciplines.<discipline>.dimensions.
+                // "kyorugi" is a DISCIPLINE of the sport "taekwondo", not a sport
+                // itself — sportSchemas is keyed by sport, and each sport can
+                // hold several disciplines with entirely different dimensions
+                // (poomsae has no weight brackets, but has pairs/team entries).
+                const sportSchemas = (data.categories && data.categories.sportSchemas) || {};
+                const sportKeys = Object.keys(sportSchemas);
+                const sportKey = sportSchemas[TOURNAMENT_SPORT] ? TOURNAMENT_SPORT : sportKeys[0];
+                const sportSchema = sportKey ? sportSchemas[sportKey] : {};
 
-                                weightCats = thresholds.map(w => ({
-                                    code: `${codeBase}_${w}`,
-                                    label: `-${w}${unit}`,
-                                    maxWeight: w,
-                                }));
-                                if (weightDim.open_top) {
-                                    const top = thresholds[thresholds.length - 1];
-                                    // Open top: "plus_{top}" (kyorugi_cadets_women_plus_59) —
-                                    // same rule as category-schema.js openTopLeafCode().
-                                    weightCats.push({
-                                        code: `${codeBase}_plus_${top}`,
-                                        label: `+${top}${unit}`,
-                                        maxWeight: null,
-                                    });
+                const disciplineSchemas = sportSchema.disciplines || {};
+                const disciplineKeys = Object.keys(disciplineSchemas);
+                const disciplineKey = disciplineSchemas[TOURNAMENT_DISCIPLINE] ? TOURNAMENT_DISCIPLINE : disciplineKeys[0];
+                const disciplineSchema = disciplineKey ? disciplineSchemas[disciplineKey] : {};
+
+                dimensions = disciplineSchema.dimensions || [];
+            } catch (err) {
+                console.error("Failed to load category schema", err);
+                dimensions = [];
+            }
+            entryTypes = parseCategories(dimensions);
+        }
+
+        // Single-document read — see get_category_counts on the backend.
+        // This is what makes the overview page O(1) instead of O(athletes).
+        async function loadCategoryCounts() {
+            try {
+                const res = await fetch(`/api/tournaments/${TOURNAMENT_ID}/category-counts`);
+                if (!res.ok) throw new Error(`Counts fetch failed: ${res.status}`);
+                const data = await res.json();
+                categoryCounts = data.categoryCounts || {};
+                totalRegistered = data.totalRegistered || 0;
+                countsLoaded = true;
+            } catch (err) {
+                console.error("Failed to load category counts", err);
+                categoryCounts = {};
+                totalRegistered = 0;
+            }
+        }
+
+        async function init() {
+            {% if tournament.isRegistrationOpen %}
+            await Promise.all([loadCategorySchema(), loadCategoryCounts()]);
+            renderCategories();
+            {% endif %}
+        }
+        // Stored so openClubsOverlay() (and anything else added later) can
+        // await entryTypes/categoryCounts being ready instead of racing the
+        // page's own initial load — a click before the first fetch resolves
+        // would otherwise see an empty entryTypes and render nothing.
+        const initPromise = init();
+
+        // ── PARSER ──────────────────────────────────────────────────────
+        // Expands the dimension schema into a tree of
+        //   entry type → age division → class (belt × para) → gender → weight bracket
+        // Only the entry-type level gets a Register button — age, class,
+        // gender, and (when unambiguous) weight are resolved automatically
+        // from whichever athlete(s) get selected in the modal.
+        //
+        // Each entry_type option may supply its own `age_options` and/or
+        // `gender_options`, which override the discipline-level `age`/
+        // `gender` dimensions just for that entry type.
+        //
+        // BELT CLASS: an entry type can declare `belt_class_options` (rank
+        // bounds `min`/`max` against the athlete's WT rank integer).
+        //
+        // PARA CLASS: an entry type can declare `requires_para: true` (only
+        // athletes with isPara may enter) and/or `para_class_options` (each
+        // with a `match_value` equal to the athlete's paraCategory, e.g.
+        // "P11"). Declaring para_class_options implies requires_para.
+        //
+        // CLASS → AGE LIMIT: a belt class may list `age_codes` — the only age
+        // divisions it exists in (e.g. Individual Class A: seniors under 30 /
+        // under 40 / under 50 / over 50; Classes B–D: under 30 / over 30). A
+        // class without `age_codes` exists in every age division.
+        //
+        // SAME PARA CLASS: `same_para_class: "class"` (or true) on a para entry
+        // type makes every member of a pair/team share the exact same
+        // paraCategory (P21 + P21); `"group"` only the same family (P21 + P23 →
+        // P2x). It works without a class split in the code, so a para pair
+        // category can stay one mixed bracket per age.
+        //
+        // Belt and para classes are folded into ONE "class" level as a cross
+        // product (the tree still calls it `beltClasses` so every existing
+        // loop over division.beltClasses → genders → weightCats keeps
+        // working). Entry types that declare neither get a single implicit
+        // class with an empty code/label, so kyorugi and standard poomsae
+        // codes are byte-for-byte identical to before.
+        // Same list as PARA_CATEGORIES in tournament_router.py and the
+        // paraCategory <select> in create_athlete.html.
+        const PARA_CATEGORIES = [
+            "P11", "P12",
+            "P21", "P22", "P23",
+            "P31", "P32", "P33", "P34", "P35",
+            "P41", "P42", "P43", "P44", "P45",
+            "P51", "P52", "P53",
+            "P60",
+            "P72",
+        ];
+        const DEFAULT_PARA_CLASS_OPTIONS = PARA_CATEGORIES.map(c => ({ code: c.toLowerCase(), label: c, match_value: c }));
+
+        function isParaEntryCode(code) {
+            return typeof code === "string" && code.toLowerCase().startsWith("para_");
+        }
+
+        function parseCategories(schema) {
+            const entryDim = schema.find(d => d.key === "entry_type");
+            const ageDim = schema.find(d => d.key === "age");
+            const genderDim = schema.find(d => d.key === "gender");
+            const weightDim = schema.find(d => d.key === "weight"); // optional — some disciplines have no weight dimension at all
+
+            // Schemas written before entry_type existed get a single implicit
+            // "Individual" entry type so nothing breaks — this is exactly what
+            // kyorugi needs anyway, since it only ever has one entry type.
+            const entryOptions = (entryDim && entryDim.options && entryDim.options.length > 0)
+                ? entryDim.options
+                : [{ code: "individual", label: "Individual", participantCount: 1 }];
+
+            const unit = (weightDim && weightDim.unit) || "kg";
+            const IMPLICIT_BELT_CLASS = { code: "", label: "", min: null, max: null };
+            const IMPLICIT_PARA_CLASS = { code: "", label: "", match_value: null };
+
+            return entryOptions.map(entryOpt => {
+                const ageOptions = entryOpt.age_options || (ageDim && ageDim.options) || [];
+                const genderOptions = entryOpt.gender_options || (genderDim && genderDim.options) || [];
+                const beltClassOptions = (entryOpt.belt_class_options && entryOpt.belt_class_options.length > 0)
+                    ? entryOpt.belt_class_options
+                    : [IMPLICIT_BELT_CLASS];
+                // Para rules don't depend on the stored schema being updated:
+                // any entry type whose code starts with "para_" (or that sets
+                // requires_para) is para-only, and gets the full P11…P72 class
+                // list unless the schema supplies its own para_class_options
+                // (an explicit [] means "para-only, no class split").
+                // requires_para: false explicitly opts a "para_" code out.
+                const explicitParaClasses = Array.isArray(entryOpt.para_class_options) ? entryOpt.para_class_options : null;
+                const requiresPara = entryOpt.requires_para !== false && !!(
+                    entryOpt.requires_para === true
+                    || isParaEntryCode(entryOpt.code)
+                    || (explicitParaClasses && explicitParaClasses.length > 0)
+                );
+                const paraSource = !requiresPara ? [] : (explicitParaClasses || DEFAULT_PARA_CLASS_OPTIONS);
+                const paraClassOptions = paraSource.length > 0 ? paraSource : [IMPLICIT_PARA_CLASS];
+
+                // belt × para → one class level. Empty (implicit) parts add
+                // nothing to the composed code or label.
+                const classOptions = [];
+                beltClassOptions.forEach(b => paraClassOptions.forEach(p => classOptions.push({
+                    code: [b.code, p.code].filter(Boolean).join("_"),
+                    label: [b.label, p.label].filter(Boolean).join(" "),
+                    beltCode: b.code || null,
+                    paraCode: p.code || null,
+                    rankMin: b.min ?? null,
+                    rankMax: b.max ?? null,
+                    paraMatch: p.match_value ? String(p.match_value).toUpperCase() : null,
+                    ageCodes: Array.isArray(b.age_codes) ? b.age_codes : null,
+                })));
+
+                const divisions = ageOptions.map(ageOpt => {
+                    const beltClasses = classOptions
+                        .filter(cls => !cls.ageCodes || cls.ageCodes.includes(ageOpt.code))
+                        .map(cls => {
+                            const genders = [];
+
+                            genderOptions.forEach(genderOpt => {
+                                let weightCats;
+                                // Only the non-empty parts go into the code, so an
+                                // entry type with no belt/para class produces exactly
+                                // the same code shape as before these features.
+                                const codeBase = [ageOpt.code, cls.code, genderOpt.code].filter(Boolean).join("_");
+
+                                if (weightDim) {
+                                    const thresholdKey = `${ageOpt.code}|${genderOpt.code}`;
+                                    const thresholds = (weightDim.thresholds_by && weightDim.thresholds_by[thresholdKey]) || [];
+                                    if (thresholds.length === 0) return; // no weight config for this age/gender pair — skip
+
+                                    weightCats = thresholds.map(w => ({
+                                        code: `${codeBase}_${w}`,
+                                        label: `-${w}${unit}`,
+                                        maxWeight: w,
+                                    }));
+                                    if (weightDim.open_top) {
+                                        const top = thresholds[thresholds.length - 1];
+                                        // Open top: "plus_{top}" (kyorugi_cadets_women_plus_59) —
+                                        // same rule as category-schema.js openTopLeafCode().
+                                        weightCats.push({
+                                            code: `${codeBase}_plus_${top}`,
+                                            label: `+${top}${unit}`,
+                                            maxWeight: null,
+                                        });
+                                    }
+                                } else {
+                                    // No weight dimension (e.g. poomsae) — the
+                                    // class + gender level IS the terminal
+                                    // category. A single implicit bracket with an
+                                    // empty label auto-selects and skips the
+                                    // weight picker.
+                                    weightCats = [{ code: codeBase, label: "", maxWeight: undefined }];
                                 }
-                            } else {
-                                // No weight dimension (e.g. poomsae) — the
-                                // class + gender level IS the terminal
-                                // category. A single implicit bracket with an
-                                // empty label auto-selects and skips the
-                                // weight picker.
-                                weightCats = [{ code: codeBase, label: "", maxWeight: undefined }];
-                            }
 
-                            genders.push({ code: genderOpt.code, label: genderOpt.label, matchValue: genderOpt.match_value, weightCats });
-                        });
+                                genders.push({ code: genderOpt.code, label: genderOpt.label, matchValue: genderOpt.match_value, weightCats });
+                            });
 
-                        if (genders.length === 0) return null;
+                            if (genders.length === 0) return null;
 
-                        return { ...cls, genders };
-                    }).filter(Boolean);
+                            return { ...cls, genders };
+                        }).filter(Boolean);
 
-                if (beltClasses.length === 0) return null;
+                    if (beltClasses.length === 0) return null;
+
+                    return {
+                        code: ageOpt.code,
+                        label: ageOpt.label,
+                        ageMin: ageOpt.min,
+                        ageMax: ageOpt.max,
+                        beltClasses,
+                    };
+                }).filter(Boolean);
 
                 return {
-                    code: ageOpt.code,
-                    label: ageOpt.label,
-                    ageMin: ageOpt.min,
-                    ageMax: ageOpt.max,
-                    beltClasses,
+                    code: entryOpt.code,
+                    label: entryOpt.label,
+                    participantCount: entryOpt.participantCount || 1,
+                    requiresPara,
+                    sameParaClass: requiresPara ? sameParaClassMode(entryOpt.same_para_class) : null,
+                    divisions,
                 };
-            }).filter(Boolean);
-
-            return {
-                code: entryOpt.code,
-                label: entryOpt.label,
-                participantCount: entryOpt.participantCount || 1,
-                requiresPara,
-                sameParaClass: requiresPara ? sameParaClassMode(entryOpt.same_para_class) : null,
-                divisions,
-            };
-        });
-    }
-
-    // A gender option's match_value can be:
-    //   - a plain string ("male") — matches only that exact gender
-    //   - an array (["male", "female"]) — matches any gender in the list,
-    //     e.g. a "Mixed" bracket that overlaps both the Male and Female
-    //     brackets in the same division
-    //   - null/omitted — wildcard, matches everyone
-    function genderMatches(genderBracket, athleteGenderCode) {
-        const mv = genderBracket.matchValue;
-        if (Array.isArray(mv)) return mv.includes(athleteGenderCode);
-        if (mv == null) return true;
-        return mv === athleteGenderCode;
-    }
-
-    // A class with both rankMin and rankMax null has no belt restriction
-    // and matches everyone, including an athlete with no rank on file. A
-    // real belt class requires a known rank.
-    function beltClassMatches(beltClass, rank) {
-        if (beltClass.rankMin == null && beltClass.rankMax == null) return true;
-        if (rank == null) return false;
-        if (beltClass.rankMin != null && rank < beltClass.rankMin) return false;
-        if (beltClass.rankMax != null && rank > beltClass.rankMax) return false;
-        return true;
-    }
-
-    // Full class check for one athlete: belt rank bounds, plus — for para
-    // entry types — the athlete must be flagged isPara, and for a class
-    // with a para match_value their paraCategory must equal it exactly.
-    // Para classes never overlap, so a para athlete always resolves to
-    // exactly one class automatically.
-    function classMatches(entryType, cls, athlete) {
-        if (!athlete) return false;
-        if (!beltClassMatches(cls, athlete.rank)) return false;
-        if (entryType.requiresPara && !athlete.isPara) return false;
-        if (cls.paraMatch) {
-            if (!athlete.isPara) return false;
-            if (String(athlete.paraCategory || "").toUpperCase() !== cls.paraMatch) return false;
+            });
         }
-        return true;
-    }
 
-    // Eligibility falls straight out of the age ranges, class bounds, and
-    // gender match rules actually overlapping. Returns every valid
-    // {division, beltClass, gender} combination — 1 in the typical case,
-    // more when ranges/brackets genuinely overlap.
-    function resolveEligibleCategories(entryType, athlete) {
-        if (!athlete || athlete.birthYear == null) return [];
-        const results = [];
+        // A gender option's match_value can be:
+        //   - a plain string ("male") — matches only that exact gender
+        //   - an array (["male", "female"]) — matches any gender in the list,
+        //     e.g. a "Mixed" bracket that overlaps both the Male and Female
+        //     brackets in the same division
+        //   - null/omitted — wildcard, matches everyone
+        function genderMatches(genderBracket, athleteGenderCode) {
+            const mv = genderBracket.matchValue;
+            if (Array.isArray(mv)) return mv.includes(athleteGenderCode);
+            if (mv == null) return true;
+            return mv === athleteGenderCode;
+        }
 
-        entryType.divisions.forEach(division => {
-            if (athlete.birthYear < division.ageMin || athlete.birthYear > division.ageMax) return;
-            division.beltClasses.forEach(beltClass => {
-                if (!classMatches(entryType, beltClass, athlete)) return;
-                beltClass.genders.forEach(genderBracket => {
-                    if (genderMatches(genderBracket, athlete.gender)) {
-                        results.push({ division, beltClass, gender: genderBracket });
-                    }
+        // A class with both rankMin and rankMax null has no belt restriction
+        // and matches everyone, including an athlete with no rank on file. A
+        // real belt class requires a known rank.
+        function beltClassMatches(beltClass, rank) {
+            if (beltClass.rankMin == null && beltClass.rankMax == null) return true;
+            if (rank == null) return false;
+            if (beltClass.rankMin != null && rank < beltClass.rankMin) return false;
+            if (beltClass.rankMax != null && rank > beltClass.rankMax) return false;
+            return true;
+        }
+
+        // Full class check for one athlete: belt rank bounds, plus — for para
+        // entry types — the athlete must be flagged isPara, and for a class
+        // with a para match_value their paraCategory must equal it exactly.
+        // Para classes never overlap, so a para athlete always resolves to
+        // exactly one class automatically.
+        function classMatches(entryType, cls, athlete) {
+            if (!athlete) return false;
+            if (!beltClassMatches(cls, athlete.rank)) return false;
+            if (entryType.requiresPara && !athlete.isPara) return false;
+            if (cls.paraMatch) {
+                if (!athlete.isPara) return false;
+                if (String(athlete.paraCategory || "").toUpperCase() !== cls.paraMatch) return false;
+            }
+            return true;
+        }
+
+        // Eligibility falls straight out of the age ranges, class bounds, and
+        // gender match rules actually overlapping. Returns every valid
+        // {division, beltClass, gender} combination — 1 in the typical case,
+        // more when ranges/brackets genuinely overlap.
+        function resolveEligibleCategories(entryType, athlete) {
+            if (!athlete || athlete.birthYear == null) return [];
+            const results = [];
+
+            entryType.divisions.forEach(division => {
+                if (athlete.birthYear < division.ageMin || athlete.birthYear > division.ageMax) return;
+                division.beltClasses.forEach(beltClass => {
+                    if (!classMatches(entryType, beltClass, athlete)) return;
+                    beltClass.genders.forEach(genderBracket => {
+                        if (genderMatches(genderBracket, athlete.gender)) {
+                            results.push({ division, beltClass, gender: genderBracket });
+                        }
+                    });
                 });
             });
-        });
 
-        return results;
-    }
-
-    // same_para_class → null (off), "class" (exact P21) or "group" (P2x).
-    // Mirrors _same_para_class_mode in tournament_router.py.
-    function sameParaClassMode(raw) {
-        if (raw === true || raw === "class") return "class";
-        if (raw === "group") return "group";
-        return null;
-    }
-
-    function paraClassKey(paraCategory, mode) {
-        const c = String(paraCategory || "").trim().toUpperCase();
-        if (!c) return null;
-        return mode === "group" ? c.slice(0, 2) : c;
-    }
-
-    // Every member of a pair/team has a para class and they all share it.
-    function sameParaClassOk(entryType, athletes) {
-        if (!entryType.sameParaClass || athletes.length < 2) return true;
-        const keys = athletes.map(a => paraClassKey(a.paraCategory, entryType.sameParaClass));
-        return keys.every(k => k && k === keys[0]);
-    }
-
-    // Same rule as resolveEligibleCategories' age check, as a helper.
-    function inAgeRange(division, birthYear) {
-        return birthYear != null && !(birthYear < division.ageMin) && !(birthYear > division.ageMax);
-    }
-
-    // EVERY member must fit the category on their own: age division,
-    // gender bracket and class (belt + para). Previously age/gender came
-    // from athletes[0] only, so a pair/team could mix age divisions.
-    // Mirrors _validate_entry_members in tournament_router.py.
-    function memberFits(entryType, ec, athlete) {
-        return !!athlete
-            && inAgeRange(ec.division, athlete.birthYear)
-            && genderMatches(ec.gender, athlete.gender)
-            && classMatches(entryType, ec.beltClass, athlete);
-    }
-
-    // Categories every selected athlete fits (and, where the entry type
-    // asks for it, all members share one para class).
-    function resolveEligibleForEntry(entryType, athletes) {
-        if (!athletes || athletes.length === 0) return [];
-        if (!sameParaClassOk(entryType, athletes)) return [];
-        return resolveEligibleCategories(entryType, athletes[0])
-            .filter(ec => athletes.every(a => memberFits(entryType, ec, a)));
-    }
-
-    // Why a pair/team has no common category (age or gender mismatch).
-    function mixedMembersReason(entryType, athletes) {
-        if (!entryType || !athletes || athletes.length < 2) return null;
-        const base = resolveEligibleCategories(entryType, athletes[0]);
-        if (base.length === 0) return null;
-        const names = list => list.map(a => a.displayName).join(", ");
-        const verb = list => list.length === 1 ? "is" : "are";
-        const rest = athletes.slice(1);
-        const otherAge = rest.filter(a => !base.some(ec => inAgeRange(ec.division, a.birthYear)));
-        if (otherAge.length) {
-            return `${names(otherAge)} ${verb(otherAge)} not in the same age division as ${athletes[0].displayName}. All members of a ${entryType.label} entry must be from one age division.`;
+            return results;
         }
-        const otherGender = rest.filter(a => !base.some(ec => inAgeRange(ec.division, a.birthYear) && genderMatches(ec.gender, a.gender)));
-        if (otherGender.length) {
-            return `${names(otherGender)} ${verb(otherGender)} not eligible for the same gender category as ${athletes[0].displayName}.`;
-        }
-        // Belt class (e.g. Class A + Class C): members must share one class.
-        // Para class mismatches are explained by ineligibilityReason instead.
-        const firstClasses = [...new Set(base.map(ec => ec.beltClass.label).filter(Boolean))];
-        const otherClass = rest.filter(a => !base.some(ec =>
-            inAgeRange(ec.division, a.birthYear) && genderMatches(ec.gender, a.gender)
-            && beltClassMatches(ec.beltClass, a.rank)));
-        if (otherClass.length) {
-            return `${names(otherClass)} ${verb(otherClass)} not in the same belt class as ${athletes[0].displayName}${firstClasses.length ? ` (${firstClasses.join(" / ")})` : ""}. All members of a ${entryType.label} entry must be in one belt class.`;
-        }
-        return null;
-    }
 
-    // Human-readable reason shown when a para entry type has no match.
-    function ineligibilityReason(entryType, athletes) {
-        if (!entryType.requiresPara) return null;
-        const nonPara = athletes.filter(a => !a.isPara);
-        if (nonPara.length) {
-            return `${nonPara.map(a => a.displayName).join(", ")} ${nonPara.length === 1 ? "is" : "are"} not registered as a para athlete. Only para athletes can enter ${entryType.label}.`;
+        // same_para_class → null (off), "class" (exact P21) or "group" (P2x).
+        // Mirrors _same_para_class_mode in tournament_router.py.
+        function sameParaClassMode(raw) {
+            if (raw === true || raw === "class") return "class";
+            if (raw === "group") return "group";
+            return null;
         }
-        if (!sameParaClassOk(entryType, athletes)) {
-            const missingClass = athletes.filter(a => !a.paraCategory);
-            if (missingClass.length) {
-                return `${missingClass.map(a => a.displayName).join(", ")} ${missingClass.length === 1 ? "has" : "have"} no para class set on their athlete profile.`;
+
+        function paraClassKey(paraCategory, mode) {
+            const c = String(paraCategory || "").trim().toUpperCase();
+            if (!c) return null;
+            return mode === "group" ? c.slice(0, 2) : c;
+        }
+
+        // Every member of a pair/team has a para class and they all share it.
+        function sameParaClassOk(entryType, athletes) {
+            if (!entryType.sameParaClass || athletes.length < 2) return true;
+            const keys = athletes.map(a => paraClassKey(a.paraCategory, entryType.sameParaClass));
+            return keys.every(k => k && k === keys[0]);
+        }
+
+        // Same rule as resolveEligibleCategories' age check, as a helper.
+        function inAgeRange(division, birthYear) {
+            return birthYear != null && !(birthYear < division.ageMin) && !(birthYear > division.ageMax);
+        }
+
+        // EVERY member must fit the category on their own: age division,
+        // gender bracket and class (belt + para). Previously age/gender came
+        // from athletes[0] only, so a pair/team could mix age divisions.
+        // Mirrors _validate_entry_members in tournament_router.py.
+        function memberFits(entryType, ec, athlete) {
+            return !!athlete
+                && inAgeRange(ec.division, athlete.birthYear)
+                && genderMatches(ec.gender, athlete.gender)
+                && classMatches(entryType, ec.beltClass, athlete);
+        }
+
+        // Categories every selected athlete fits (and, where the entry type
+        // asks for it, all members share one para class).
+        function resolveEligibleForEntry(entryType, athletes) {
+            if (!athletes || athletes.length === 0) return [];
+            if (!sameParaClassOk(entryType, athletes)) return [];
+            return resolveEligibleCategories(entryType, athletes[0])
+                .filter(ec => athletes.every(a => memberFits(entryType, ec, a)));
+        }
+
+        // Why a pair/team has no common category (age or gender mismatch).
+        function mixedMembersReason(entryType, athletes) {
+            if (!entryType || !athletes || athletes.length < 2) return null;
+            const base = resolveEligibleCategories(entryType, athletes[0]);
+            if (base.length === 0) return null;
+            const names = list => list.map(a => a.displayName).join(", ");
+            const verb = list => list.length === 1 ? "is" : "are";
+            const rest = athletes.slice(1);
+            const otherAge = rest.filter(a => !base.some(ec => inAgeRange(ec.division, a.birthYear)));
+            if (otherAge.length) {
+                return `${names(otherAge)} ${verb(otherAge)} not in the same age division as ${athletes[0].displayName}. All members of a ${entryType.label} entry must be from one age division.`;
             }
-            const got = [...new Set(athletes.map(a => String(a.paraCategory).toUpperCase()))];
-            return entryType.sameParaClass === "group"
-                ? `All members of a ${entryType.label} entry must be from the same para group (got ${got.join(", ")}).`
-                : `All members of a ${entryType.label} entry must have the same para class (got ${got.join(", ")}).`;
-        }
-        const hasParaClasses = entryType.divisions.some(d => d.beltClasses.some(bc => bc.paraMatch));
-        if (!hasParaClasses) return null;
-        const missing = athletes.filter(a => !a.paraCategory);
-        if (missing.length) {
-            return `${missing.map(a => a.displayName).join(", ")} ${missing.length === 1 ? "has" : "have"} no para class set on their athlete profile.`;
-        }
-        const classes = [...new Set(athletes.map(a => String(a.paraCategory).toUpperCase()))];
-        if (classes.length > 1) return `All members must share the same para class (got ${classes.join(", ")}).`;
-        return `Para class ${classes[0]} isn't offered for this athlete's age in ${entryType.label}.`;
-    }
-
-    // ── RENDER: categories overview ───────────────────────────────────
-    let divisionRosterCache = {}; // ageCode -> { categoryCode: { entryId: {members, registeredAt} } }, one Firestore doc per key
-
-    // Which age division of this entry type a stored category code belongs
-    // to ("para_individual_poomsae_seniors_men" → "seniors"). Longest
-    // matching division code wins, so "seniors" never swallows
-    // "seniors_under_30". Returns null for codes of other entry types.
-    function divisionCodeForCategory(entryType, fullCode) {
-        const prefix = `${entryType.code}_`;
-        if (typeof fullCode !== "string" || !fullCode.startsWith(prefix)) return null;
-        const rest = fullCode.slice(prefix.length);
-        let best = null;
-        entryType.divisions.forEach(d => {
-            if ((rest === d.code || rest.startsWith(`${d.code}_`)) && (!best || d.code.length > best.length)) {
-                best = d.code;
+            const otherGender = rest.filter(a => !base.some(ec => inAgeRange(ec.division, a.birthYear) && genderMatches(ec.gender, a.gender)));
+            if (otherGender.length) {
+                return `${names(otherGender)} ${verb(otherGender)} not eligible for the same gender category as ${athletes[0].displayName}.`;
             }
-        });
-        return best;
-    }
+            // Belt class (e.g. Class A + Class C): members must share one class.
+            // Para class mismatches are explained by ineligibilityReason instead.
+            const firstClasses = [...new Set(base.map(ec => ec.beltClass.label).filter(Boolean))];
+            const otherClass = rest.filter(a => !base.some(ec =>
+                inAgeRange(ec.division, a.birthYear) && genderMatches(ec.gender, a.gender)
+                && beltClassMatches(ec.beltClass, a.rank)));
+            if (otherClass.length) {
+                return `${names(otherClass)} ${verb(otherClass)} not in the same belt class as ${athletes[0].displayName}${firstClasses.length ? ` (${firstClasses.join(" / ")})` : ""}. All members of a ${entryType.label} entry must be in one belt class.`;
+            }
+            return null;
+        }
 
-    // ── OPEN-STATE PRESERVATION ──────────────────────────────────────
-    // renderCategories() rebuilds the whole accordion (counts change after
-    // every register/move/remove). Without this, every rebuild collapsed
-    // everything back to "first entry type open". Now the open state of
-    // every entry-type panel and division is captured before the rebuild
-    // and restored after it, and each open division re-GETs its roster
-    // (only the stale ones hit the network) while keeping its previous
-    // content on screen until the fresh data arrives — no flicker.
-    let hasRenderedCategories = false;
+        // Human-readable reason shown when a para entry type has no match.
+        function ineligibilityReason(entryType, athletes) {
+            if (!entryType.requiresPara) return null;
+            const nonPara = athletes.filter(a => !a.isPara);
+            if (nonPara.length) {
+                return `${nonPara.map(a => a.displayName).join(", ")} ${nonPara.length === 1 ? "is" : "are"} not registered as a para athlete. Only para athletes can enter ${entryType.label}.`;
+            }
+            if (!sameParaClassOk(entryType, athletes)) {
+                const missingClass = athletes.filter(a => !a.paraCategory);
+                if (missingClass.length) {
+                    return `${missingClass.map(a => a.displayName).join(", ")} ${missingClass.length === 1 ? "has" : "have"} no para class set on their athlete profile.`;
+                }
+                const got = [...new Set(athletes.map(a => String(a.paraCategory).toUpperCase()))];
+                return entryType.sameParaClass === "group"
+                    ? `All members of a ${entryType.label} entry must be from the same para group (got ${got.join(", ")}).`
+                    : `All members of a ${entryType.label} entry must have the same para class (got ${got.join(", ")}).`;
+            }
+            const hasParaClasses = entryType.divisions.some(d => d.beltClasses.some(bc => bc.paraMatch));
+            if (!hasParaClasses) return null;
+            const missing = athletes.filter(a => !a.paraCategory);
+            if (missing.length) {
+                return `${missing.map(a => a.displayName).join(", ")} ${missing.length === 1 ? "has" : "have"} no para class set on their athlete profile.`;
+            }
+            const classes = [...new Set(athletes.map(a => String(a.paraCategory).toUpperCase()))];
+            if (classes.length > 1) return `All members must share the same para class (got ${classes.join(", ")}).`;
+            return `Para class ${classes[0]} isn't offered for this athlete's age in ${entryType.label}.`;
+        }
 
-    function captureOpenState(container) {
-        const openEntryTypes = new Set();
-        const openDivisions = new Map(); // "entry|division" -> previous body HTML
-        container.querySelectorAll("details[data-entry-type]").forEach(el => {
-            if (el.open) openEntryTypes.add(el.dataset.entryType);
-        });
-        container.querySelectorAll("details[data-division]").forEach(el => {
-            if (!el.open) return;
-            const body = el.querySelector("[data-division-body]");
-            openDivisions.set(`${el.dataset.entry}|${el.dataset.division}`, body && body.dataset.loaded ? body.innerHTML : null);
-        });
-        return { openEntryTypes, openDivisions };
-    }
+        // ── RENDER: categories overview ───────────────────────────────────
+        let divisionRosterCache = {}; // ageCode -> { categoryCode: { entryId: {members, registeredAt} } }, one Firestore doc per key
 
-    function renderCategories() {
-        const container = document.getElementById("categoriesContainer");
-        const countEl = document.getElementById("categoryCount");
+        // Which age division of this entry type a stored category code belongs
+        // to ("para_individual_poomsae_seniors_men" → "seniors"). Longest
+        // matching division code wins, so "seniors" never swallows
+        // "seniors_under_30". Returns null for codes of other entry types.
+        function divisionCodeForCategory(entryType, fullCode) {
+            const prefix = `${entryType.code}_`;
+            if (typeof fullCode !== "string" || !fullCode.startsWith(prefix)) return null;
+            const rest = fullCode.slice(prefix.length);
+            let best = null;
+            entryType.divisions.forEach(d => {
+                if ((rest === d.code || rest.startsWith(`${d.code}_`)) && (!best || d.code.length > best.length)) {
+                    best = d.code;
+                }
+            });
+            return best;
+        }
 
-        if (entryTypes.length === 0) {
-            container.innerHTML = `
+        // ── OPEN-STATE PRESERVATION ──────────────────────────────────────
+        // renderCategories() rebuilds the whole accordion (counts change after
+        // every register/move/remove). Without this, every rebuild collapsed
+        // everything back to "first entry type open". Now the open state of
+        // every entry-type panel and division is captured before the rebuild
+        // and restored after it, and each open division re-GETs its roster
+        // (only the stale ones hit the network) while keeping its previous
+        // content on screen until the fresh data arrives — no flicker.
+        let hasRenderedCategories = false;
+
+        function captureOpenState(container) {
+            const openEntryTypes = new Set();
+            const openDivisions = new Map(); // "entry|division" -> previous body HTML
+            container.querySelectorAll("details[data-entry-type]").forEach(el => {
+                if (el.open) openEntryTypes.add(el.dataset.entryType);
+            });
+            container.querySelectorAll("details[data-division]").forEach(el => {
+                if (!el.open) return;
+                const body = el.querySelector("[data-division-body]");
+                openDivisions.set(`${el.dataset.entry}|${el.dataset.division}`, body && body.dataset.loaded ? body.innerHTML : null);
+            });
+            return { openEntryTypes, openDivisions };
+        }
+
+        function renderCategories() {
+            const container = document.getElementById("categoriesContainer");
+            const countEl = document.getElementById("categoryCount");
+
+            if (entryTypes.length === 0) {
+                container.innerHTML = `
                 <div class="panel" style="padding: clamp(0.9rem, 3vw, 1.5rem);">
                     <p class="text-muted">No categories have been configured for this tournament yet.</p>
                 </div>
             `;
-            countEl.textContent = "";
-            return;
-        }
+                countEl.textContent = "";
+                return;
+            }
 
-        const { openEntryTypes, openDivisions } = captureOpenState(container);
-        const firstRender = !hasRenderedCategories;
-        hasRenderedCategories = true;
-        const canRegister = IS_CLUB_ADMIN && !isRegistrationClosed() && !isTournamentFull();
+            const { openEntryTypes, openDivisions } = captureOpenState(container);
+            const firstRender = !hasRenderedCategories;
+            hasRenderedCategories = true;
+            const canRegister = IS_CLUB_ADMIN && !isRegistrationClosed() && !isTournamentFull();
 
-        container.innerHTML = entryTypes.map((entryType, i) => {
-            const divisionsHtml = entryType.divisions.map(division => {
-                // Counted from every stored category code that belongs to
-                // this entry type + division — including codes from an older
-                // schema (e.g. a para entry saved before para classes
-                // existed), so nobody silently drops out of the total.
-                let divisionTotal = 0;
-                Object.entries(categoryCounts).forEach(([code, n]) => {
-                    if (typeof n === "number" && divisionCodeForCategory(entryType, code) === division.code) {
-                        divisionTotal += n;
-                    }
-                });
+            container.innerHTML = entryTypes.map((entryType, i) => {
+                const divisionsHtml = entryType.divisions.map(division => {
+                    // Counted from every stored category code that belongs to
+                    // this entry type + division — including codes from an older
+                    // schema (e.g. a para entry saved before para classes
+                    // existed), so nobody silently drops out of the total.
+                    let divisionTotal = 0;
+                    Object.entries(categoryCounts).forEach(([code, n]) => {
+                        if (typeof n === "number" && divisionCodeForCategory(entryType, code) === division.code) {
+                            divisionTotal += n;
+                        }
+                    });
 
-                const key = `${entryType.code}|${division.code}`;
-                const wasOpen = openDivisions.has(key);
-                const previousBody = openDivisions.get(key);
-                const bodyId = `divisionBody_${entryType.code}_${division.code}`;
-                return `
+                    const key = `${entryType.code}|${division.code}`;
+                    const wasOpen = openDivisions.has(key);
+                    const previousBody = openDivisions.get(key);
+                    const bodyId = `divisionBody_${entryType.code}_${division.code}`;
+                    return `
                     <details data-entry="${entryType.code}" data-division="${division.code}" ${wasOpen ? "open" : ""}
                         style="margin-top: 0.5rem; border: 1px solid var(--border); border-radius: 8px; padding: 0.55rem 0.75rem;"
                         ontoggle="if (this.open) loadDivisionRoster('${entryType.code}', '${division.code}')">
@@ -871,22 +921,22 @@ immediately, with no resize listener or re-render needed.
                         </div>
                     </details>
                 `;
-            }).join("");
+                }).join("");
 
-            const registerButtonHtml = canRegister ? `
+                const registerButtonHtml = canRegister ? `
                 <button type="button" class="btn btn-primary" style="padding: 0.4rem 1.1rem; font-size: 0.85rem;"
                     onclick="event.preventDefault(); event.stopPropagation(); openRegisterModal('${entryType.code}')">
                     Register
                 </button>
             ` : '';
 
-            const paraTag = entryType.requiresPara
-                ? `<span class="para-chip">Para athletes only</span>`
-                : "";
+                const paraTag = entryType.requiresPara
+                    ? `<span class="para-chip">Para athletes only</span>`
+                    : "";
 
-            const panelOpen = firstRender ? i === 0 : openEntryTypes.has(entryType.code);
+                const panelOpen = firstRender ? i === 0 : openEntryTypes.has(entryType.code);
 
-            return `
+                return `
                 <details class="panel" data-entry-type="${entryType.code}" style="padding: clamp(0.9rem, 3vw, 1.25rem) clamp(1rem, 3.5vw, 1.5rem); margin-bottom: 0.85rem;" ${panelOpen ? "open" : ""}>
                     <summary style="display: flex; justify-content: space-between; align-items: center; cursor: pointer; list-style: revert; gap: 1rem;">
                         <span style="font-weight: 700; font-size: 1.05rem;">${escapeHtml(entryType.label)}${paraTag}</span>
@@ -897,158 +947,158 @@ immediately, with no resize listener or re-render needed.
                     </div>
                 </details>
             `;
-        }).join("");
+            }).join("");
 
-        countEl.textContent = totalRegistered;
-        renderStatus();
+            countEl.textContent = totalRegistered;
+            renderStatus();
 
-        // Refresh every division that was open before the rebuild. Cached
-        // rosters re-render instantly; invalidated ones re-GET once.
-        openDivisions.forEach((_, key) => {
-            const [entryCode, ageCode] = key.split("|");
-            loadDivisionRoster(entryCode, ageCode);
-        });
-    }
-
-    // Drops a division's cached roster so the next loadDivisionRoster()
-    // re-fetches it. Also forgets any request still in flight, so a GET
-    // started before the change can't write stale data into the cache.
-    function invalidateRoster(ageCode) {
-        delete divisionRosterCache[ageCode];
-        delete rosterRequests[ageCode];
-    }
-
-    // One GET per division at a time, shared by every caller (the toggle
-    // event of a re-opened <details>, the post-render refresh above, the
-    // clubs overlay) instead of each firing its own request.
-    const rosterRequests = {}; // ageCode -> Promise<roster>
-
-    function fetchDivisionRoster(ageCode) {
-        if (ageCode in divisionRosterCache) return Promise.resolve(divisionRosterCache[ageCode]);
-        if (rosterRequests[ageCode]) return rosterRequests[ageCode];
-
-        const request = (async () => {
-            const res = await fetch(`/api/tournaments/${TOURNAMENT_ID}/division-rosters/${ageCode}`, { cache: "no-store" });
-            if (!res.ok) throw new Error(`Roster fetch failed: ${res.status}`);
-            const data = await res.json();
-            const athletes = data.athletes || {};
-            // Only store it if this request wasn't invalidated meanwhile.
-            if (rosterRequests[ageCode] === request) {
-                divisionRosterCache[ageCode] = athletes;
-                delete rosterRequests[ageCode];
-            }
-            return athletes;
-        })();
-        request.catch(() => {
-            if (rosterRequests[ageCode] === request) delete rosterRequests[ageCode];
-        });
-        rosterRequests[ageCode] = request;
-        return request;
-    }
-
-    // Fetches tournaments/{id}/division_rosters/{ageCode} when a division
-    // is opened (cached after that). A division that already shows a
-    // roster keeps it on screen while the refresh is in flight.
-    async function loadDivisionRoster(entryTypeCode, ageCode) {
-        const bodyEl = document.getElementById(`divisionBody_${entryTypeCode}_${ageCode}`);
-        const division = entryTypes.find(e => e.code === entryTypeCode)?.divisions.find(d => d.code === ageCode);
-        if (!bodyEl || !division) return;
-
-        if (!(ageCode in divisionRosterCache)) {
-            if (!bodyEl.dataset.loaded) {
-                bodyEl.innerHTML = `<p class="text-muted" style="font-size: 0.85rem;">Loading roster…</p>`;
-            }
-            try {
-                await fetchDivisionRoster(ageCode);
-            } catch (err) {
-                console.error("Failed to load division roster", err);
-                const current = document.getElementById(`divisionBody_${entryTypeCode}_${ageCode}`);
-                if (current && !current.dataset.loaded) {
-                    current.innerHTML = `<p class="text-muted" style="font-size: 0.85rem;">Couldn't load roster — try again.</p>`;
-                }
-                return;
-            }
+            // Refresh every division that was open before the rebuild. Cached
+            // rosters re-render instantly; invalidated ones re-GET once.
+            openDivisions.forEach((_, key) => {
+                const [entryCode, ageCode] = key.split("|");
+                loadDivisionRoster(entryCode, ageCode);
+            });
         }
 
-        renderDivisionBody(entryTypeCode, division);
-    }
+        // Drops a division's cached roster so the next loadDivisionRoster()
+        // re-fetches it. Also forgets any request still in flight, so a GET
+        // started before the change can't write stale data into the cache.
+        function invalidateRoster(ageCode) {
+            delete divisionRosterCache[ageCode];
+            delete rosterRequests[ageCode];
+        }
 
-    // Renders real registered athletes/teams for one division, grouped by
-    // the full composed category label, with placement badges once the
-    // admin panel's "Compute Results" has run.
-    function renderDivisionBody(entryTypeCode, division) {
-        const bodyEl = document.getElementById(`divisionBody_${entryTypeCode}_${division.code}`);
-        if (!bodyEl) return;
+        // One GET per division at a time, shared by every caller (the toggle
+        // event of a re-opened <details>, the post-render refresh above, the
+        // clubs overlay) instead of each firing its own request.
+        const rosterRequests = {}; // ageCode -> Promise<roster>
 
-        const roster = divisionRosterCache[division.code] || {};
-        const entryType = entryTypes.find(e => e.code === entryTypeCode);
-        let html = "";
+        function fetchDivisionRoster(ageCode) {
+            if (ageCode in divisionRosterCache) return Promise.resolve(divisionRosterCache[ageCode]);
+            if (rosterRequests[ageCode]) return rosterRequests[ageCode];
 
-        // 1) Current categories, in schema order.
-        const groups = [];
-        const knownCodes = new Set();
-        division.beltClasses.forEach(bc => {
-            bc.genders.forEach(g => {
-                g.weightCats.forEach(c => {
-                    const fullCode = `${entryTypeCode}_${c.code}`;
-                    knownCodes.add(fullCode);
-                    const entries = roster[fullCode];
-                    if (!entries || Object.keys(entries).length === 0) return;
-                    groups.push({
-                        fullCode,
-                        fullLabel: [division.label, bc.label, g.label, c.label].filter(Boolean).join(" "),
-                        entries,
-                        legacy: false,
+            const request = (async () => {
+                const res = await fetch(`/api/tournaments/${TOURNAMENT_ID}/division-rosters/${ageCode}`, { cache: "no-store" });
+                if (!res.ok) throw new Error(`Roster fetch failed: ${res.status}`);
+                const data = await res.json();
+                const athletes = data.athletes || {};
+                // Only store it if this request wasn't invalidated meanwhile.
+                if (rosterRequests[ageCode] === request) {
+                    divisionRosterCache[ageCode] = athletes;
+                    delete rosterRequests[ageCode];
+                }
+                return athletes;
+            })();
+            request.catch(() => {
+                if (rosterRequests[ageCode] === request) delete rosterRequests[ageCode];
+            });
+            rosterRequests[ageCode] = request;
+            return request;
+        }
+
+        // Fetches tournaments/{id}/division_rosters/{ageCode} when a division
+        // is opened (cached after that). A division that already shows a
+        // roster keeps it on screen while the refresh is in flight.
+        async function loadDivisionRoster(entryTypeCode, ageCode) {
+            const bodyEl = document.getElementById(`divisionBody_${entryTypeCode}_${ageCode}`);
+            const division = entryTypes.find(e => e.code === entryTypeCode)?.divisions.find(d => d.code === ageCode);
+            if (!bodyEl || !division) return;
+
+            if (!(ageCode in divisionRosterCache)) {
+                if (!bodyEl.dataset.loaded) {
+                    bodyEl.innerHTML = `<p class="text-muted" style="font-size: 0.85rem;">Loading roster…</p>`;
+                }
+                try {
+                    await fetchDivisionRoster(ageCode);
+                } catch (err) {
+                    console.error("Failed to load division roster", err);
+                    const current = document.getElementById(`divisionBody_${entryTypeCode}_${ageCode}`);
+                    if (current && !current.dataset.loaded) {
+                        current.innerHTML = `<p class="text-muted" style="font-size: 0.85rem;">Couldn't load roster — try again.</p>`;
+                    }
+                    return;
+                }
+            }
+
+            renderDivisionBody(entryTypeCode, division);
+        }
+
+        // Renders real registered athletes/teams for one division, grouped by
+        // the full composed category label, with placement badges once the
+        // admin panel's "Compute Results" has run.
+        function renderDivisionBody(entryTypeCode, division) {
+            const bodyEl = document.getElementById(`divisionBody_${entryTypeCode}_${division.code}`);
+            if (!bodyEl) return;
+
+            const roster = divisionRosterCache[division.code] || {};
+            const entryType = entryTypes.find(e => e.code === entryTypeCode);
+            let html = "";
+
+            // 1) Current categories, in schema order.
+            const groups = [];
+            const knownCodes = new Set();
+            division.beltClasses.forEach(bc => {
+                bc.genders.forEach(g => {
+                    g.weightCats.forEach(c => {
+                        const fullCode = `${entryTypeCode}_${c.code}`;
+                        knownCodes.add(fullCode);
+                        const entries = roster[fullCode];
+                        if (!entries || Object.keys(entries).length === 0) return;
+                        groups.push({
+                            fullCode,
+                            fullLabel: [division.label, bc.label, g.label, c.label].filter(Boolean).join(" "),
+                            entries,
+                            legacy: false,
+                        });
                     });
                 });
             });
-        });
 
-        // 2) Entries still stored under a category code the current schema
-        // no longer produces (e.g. "Seniors Male" saved before para classes
-        // existed). Shown instead of hidden, flagged, so they can be moved
-        // with Edit into the correct class.
-        if (entryType) {
-            Object.entries(roster).forEach(([fullCode, entries]) => {
-                if (knownCodes.has(fullCode)) return;
-                if (!entries || Object.keys(entries).length === 0) return;
-                if (divisionCodeForCategory(entryType, fullCode) !== division.code) return;
-                groups.push({
-                    fullCode,
-                    fullLabel: `${division.label} — old category (${fullCode.slice(entryTypeCode.length + 1)}), use Edit to move to the correct class`,
-                    entries,
-                    legacy: true,
+            // 2) Entries still stored under a category code the current schema
+            // no longer produces (e.g. "Seniors Male" saved before para classes
+            // existed). Shown instead of hidden, flagged, so they can be moved
+            // with Edit into the correct class.
+            if (entryType) {
+                Object.entries(roster).forEach(([fullCode, entries]) => {
+                    if (knownCodes.has(fullCode)) return;
+                    if (!entries || Object.keys(entries).length === 0) return;
+                    if (divisionCodeForCategory(entryType, fullCode) !== division.code) return;
+                    groups.push({
+                        fullCode,
+                        fullLabel: `${division.label} — old category (${fullCode.slice(entryTypeCode.length + 1)}), use Edit to move to the correct class`,
+                        entries,
+                        legacy: true,
+                    });
                 });
-            });
-        }
+            }
 
-        groups.forEach(({ fullCode, fullLabel, entries, legacy }) => {
-            const sortedEntries = Object.entries(entries).sort(([, a], [, b]) => {
-                const pa = a.placement ?? Infinity;
-                const pb = b.placement ?? Infinity;
-                return pa - pb;
-            });
+            groups.forEach(({ fullCode, fullLabel, entries, legacy }) => {
+                const sortedEntries = Object.entries(entries).sort(([, a], [, b]) => {
+                    const pa = a.placement ?? Infinity;
+                    const pb = b.placement ?? Infinity;
+                    return pa - pb;
+                });
 
-            const rowsHtml = sortedEntries.map(([entryId, entry]) => {
-                const members = entry.members || [];
-                const namesHtml = members.map(m => {
-                    const flag = countryFlagEmoji(m.country);
-                    const rankLabel = formatRank(m.rank);
-                    return `${flag ? flag + " " : ""}${escapeHtml(m.name)}${rankLabel ? ` <span class="text-muted">(${escapeHtml(rankLabel)})</span>` : ""}`;
-                }).join(" &amp; ");
-                const club = members[0] ? members[0].club : "";
-                const entryClubId = members[0] ? members[0].clubId : null;
-                const athleteIdsCsv = members.map(m => m.athleteId).join(",");
-                // Own-club entries: editable until the registration
-                // deadline, removable until the tournament starts.
-                const ownEntry = IS_CLUB_ADMIN && ADMIN_CLUB_ID && entryClubId === ADMIN_CLUB_ID;
-                const canEdit = ownEntry && !isRegistrationClosed();
-                const canRemove = ownEntry && !isTournamentStarted();
-                const canManage = canEdit || canRemove;
+                const rowsHtml = sortedEntries.map(([entryId, entry]) => {
+                    const members = entry.members || [];
+                    const namesHtml = members.map(m => {
+                        const flag = countryFlagEmoji(m.country);
+                        const rankLabel = formatRank(m.rank);
+                        return `${flag ? flag + " " : ""}${escapeHtml(m.name)}${rankLabel ? ` <span class="text-muted">(${escapeHtml(rankLabel)})</span>` : ""}`;
+                    }).join(" &amp; ");
+                    const club = members[0] ? members[0].club : "";
+                    const entryClubId = members[0] ? members[0].clubId : null;
+                    const athleteIdsCsv = members.map(m => m.athleteId).join(",");
+                    // Own-club entries: editable until the registration
+                    // deadline, removable until the tournament starts.
+                    const ownEntry = IS_CLUB_ADMIN && ADMIN_CLUB_ID && entryClubId === ADMIN_CLUB_ID;
+                    const canEdit = ownEntry && !isRegistrationClosed();
+                    const canRemove = ownEntry && !isTournamentStarted();
+                    const canManage = canEdit || canRemove;
 
-                const placementBadge = placementBadgeHtml(entry.placement, entry.alone);
+                    const placementBadge = placementBadgeHtml(entry.placement, entry.alone);
 
-                const actionBtns = canManage ? `
+                    const actionBtns = canManage ? `
                     <div style="display: flex; gap: 0.35rem; align-items: center;">
                         ${canEdit ? `<button type="button"
                             onclick="openEditRegistration('${entryTypeCode}', '${division.code}', '${fullCode}', '${athleteIdsCsv}')"
@@ -1069,7 +1119,7 @@ immediately, with no resize listener or re-render needed.
                     </div>
                 ` : "";
 
-                return `
+                    return `
                     <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.3rem 0; font-size: 0.88rem;">
                         <span style="display: flex; align-items: center; gap: 0.5rem;">
                             ${placementBadge}
@@ -1078,271 +1128,271 @@ immediately, with no resize listener or re-render needed.
                         ${actionBtns}
                     </div>
                 `;
-            }).join("");
+                }).join("");
 
-            html += `
+                html += `
                 <div style="margin-top: 0.75rem;">
                     <div style="font-weight: 600; font-size: 0.88rem;${legacy ? " color: #b45309;" : ""}">${escapeHtml(fullLabel)}</div>
                     <div style="margin-left: 0.5rem;">${rowsHtml}</div>
                 </div>
             `;
-        });
-
-        bodyEl.innerHTML = html || `<p class="text-muted" style="font-size: 0.85rem;">No athletes registered in this division yet.</p>`;
-        bodyEl.dataset.loaded = "1";
-    }
-
-    async function removeRegistration(entryTypeCode, ageCode, categoryCode, entryId) {
-        if (!IS_CLUB_ADMIN) return;
-        if (isTournamentStarted()) {
-            renderCategories();
-            return;
-        }
-
-        if (!confirm("Are you sure you want to remove this athlete from registration?")) {
-            return;
-        }
-
-        try {
-            const res = await fetch(`/api/tournaments/${TOURNAMENT_ID}/registrations/${categoryCode}/${entryId}?age_code=${ageCode}`, {
-                method: "DELETE",
             });
 
-            if (!res.ok) {
-                const body = await res.json().catch(() => ({}));
-                throw new Error(body.detail || `Remove failed (${res.status})`);
+            bodyEl.innerHTML = html || `<p class="text-muted" style="font-size: 0.85rem;">No athletes registered in this division yet.</p>`;
+            bodyEl.dataset.loaded = "1";
+        }
+
+        async function removeRegistration(entryTypeCode, ageCode, categoryCode, entryId) {
+            if (!IS_CLUB_ADMIN) return;
+            if (isTournamentStarted()) {
+                renderCategories();
+                return;
             }
 
-            categoryCounts[categoryCode] = Math.max(0, (categoryCounts[categoryCode] || 1) - 1);
-            totalRegistered = Math.max(0, totalRegistered - 1);
-
-            invalidateRoster(ageCode);
-            renderCategories();
-            await loadDivisionRoster(entryTypeCode, ageCode);
-        } catch (err) {
-            console.error("Remove registration failed", err);
-            alert(err.message || "Failed to remove registration.");
-        }
-    }
-
-    // ── REGISTRATION MODAL ─────────────────────────────────────────
-    // Flow: click Register on an entry-type group → search the admin's
-    // own club roster → pick athlete(s) (participantCount of them) →
-    // age division / class / weight bracket auto-resolve, with a picker
-    // shown only when more than one option genuinely applies → confirm.
-    // For para entry types, non-para athletes are shown disabled in the
-    // search and the para class is resolved from the athlete profile.
-    // For pairs/teams, athletes who can't share a category with the ones
-    // already picked (other age division, gender, class) are shown
-    // disabled too.
-    let pendingEntryType = null;
-    let selectedAthletes = [];
-    let eligibleCategories = [];
-    let chosenCategory = null;
-    let chosenBracket = null;
-    let resolvedCategory = null;
-    let editingRegistration = null; // { athleteIds, oldCategoryCode, oldAgeCode }
-
-    let searchDebounceTimer = null;
-    let lastSearchResults = [];
-
-    function openRegisterModal(entryTypeCode) {
-        if (!IS_CLUB_ADMIN) return;
-        if (isRegistrationClosed() || isTournamentFull()) {
-            renderCategories();
-            return;
-        }
-
-        pendingEntryType = entryTypes.find(e => e.code === entryTypeCode) || null;
-        if (!pendingEntryType) return;
-
-        selectedAthletes = [];
-        eligibleCategories = [];
-        chosenCategory = null;
-        chosenBracket = null;
-        resolvedCategory = null;
-        editingRegistration = null;
-        lastSearchResults = [];
-
-        document.getElementById("registerDivisionLabel").textContent = pendingEntryType.participantCount > 1
-            ? `Registering a ${pendingEntryType.label} entry — pick ${pendingEntryType.participantCount} athletes`
-            : `Registering into: ${pendingEntryType.label}`;
-
-        document.getElementById("searchHint").textContent = pendingEntryType.requiresPara
-            ? "Only para athletes can be registered here — their para class is matched automatically from their profile."
-            : "Every athlete in your club roster is shown — age and gender are matched automatically once you pick one.";
-
-        document.getElementById("athleteSearchInput").value = "";
-        document.getElementById("searchResults").innerHTML = "";
-        document.getElementById("searchResults").classList.add("hidden");
-        document.getElementById("registerMsg").classList.add("hidden");
-        document.getElementById("confirmStep").classList.add("hidden");
-        document.getElementById("searchStep").classList.remove("hidden");
-        renderPickedAthletesBar();
-        document.getElementById("registerOverlay").classList.remove("hidden");
-        document.getElementById("athleteSearchInput").focus();
-    }
-
-    // Reopens the SAME modal in edit mode for an existing entry.
-    async function openEditRegistration(entryTypeCode, oldAgeCode, oldCategoryCode, athleteIdsCsv) {
-        if (!IS_CLUB_ADMIN) return;
-        if (isRegistrationClosed()) {
-            renderCategories();
-            return;
-        }
-
-        pendingEntryType = entryTypes.find(e => e.code === entryTypeCode) || null;
-        if (!pendingEntryType) return;
-
-        const athleteIds = athleteIdsCsv.split(",").filter(Boolean);
-        editingRegistration = { athleteIds, oldCategoryCode, oldAgeCode };
-        selectedAthletes = [];
-        eligibleCategories = [];
-        chosenCategory = null;
-        chosenBracket = null;
-        resolvedCategory = null;
-
-        document.getElementById("registerDivisionLabel").textContent = `Editing registration — ${pendingEntryType.label}`;
-        document.getElementById("registerMsg").classList.add("hidden");
-        document.getElementById("searchStep").classList.add("hidden");
-        document.getElementById("confirmStep").classList.remove("hidden");
-        document.getElementById("registerOverlay").classList.remove("hidden");
-
-        const summaryEl = document.getElementById("confirmSummary");
-        summaryEl.innerHTML = `<p class="text-muted" style="font-size: 0.85rem;">Loading athlete details…</p>`;
-
-        try {
-            for (const id of athleteIds) {
-                const res = await fetch(`/api/athletes/${id}`);
-                if (!res.ok) throw new Error(`Athlete lookup failed: ${res.status}`);
-                selectedAthletes.push(await res.json());
+            if (!confirm("Are you sure you want to remove this athlete from registration?")) {
+                return;
             }
-        } catch (err) {
-            console.error("Failed to load athlete details for edit", err);
-            summaryEl.innerHTML = `<p style="color: #b91c1c;">Couldn't load athlete details — try again.</p>`;
-            return;
+
+            try {
+                const res = await fetch(`/api/tournaments/${TOURNAMENT_ID}/registrations/${categoryCode}/${entryId}?age_code=${ageCode}`, {
+                    method: "DELETE",
+                });
+
+                if (!res.ok) {
+                    const body = await res.json().catch(() => ({}));
+                    throw new Error(body.detail || `Remove failed (${res.status})`);
+                }
+
+                categoryCounts[categoryCode] = Math.max(0, (categoryCounts[categoryCode] || 1) - 1);
+                totalRegistered = Math.max(0, totalRegistered - 1);
+
+                invalidateRoster(ageCode);
+                renderCategories();
+                await loadDivisionRoster(entryTypeCode, ageCode);
+            } catch (err) {
+                console.error("Remove registration failed", err);
+                alert(err.message || "Failed to remove registration.");
+            }
         }
 
-        eligibleCategories = resolveEligibleForEntry(pendingEntryType, selectedAthletes);
-        renderResolutionStep();
-    }
+        // ── REGISTRATION MODAL ─────────────────────────────────────────
+        // Flow: click Register on an entry-type group → search the admin's
+        // own club roster → pick athlete(s) (participantCount of them) →
+        // age division / class / weight bracket auto-resolve, with a picker
+        // shown only when more than one option genuinely applies → confirm.
+        // For para entry types, non-para athletes are shown disabled in the
+        // search and the para class is resolved from the athlete profile.
+        // For pairs/teams, athletes who can't share a category with the ones
+        // already picked (other age division, gender, class) are shown
+        // disabled too.
+        let pendingEntryType = null;
+        let selectedAthletes = [];
+        let eligibleCategories = [];
+        let chosenCategory = null;
+        let chosenBracket = null;
+        let resolvedCategory = null;
+        let editingRegistration = null; // { athleteIds, oldCategoryCode, oldAgeCode }
 
-    function closeRegisterModal() {
-        clearTimeout(searchDebounceTimer);
-        document.getElementById("registerOverlay").classList.add("hidden");
-        pendingEntryType = null;
-        selectedAthletes = [];
-        eligibleCategories = [];
-        chosenCategory = null;
-        chosenBracket = null;
-        resolvedCategory = null;
-        editingRegistration = null;
-    }
+        let searchDebounceTimer = null;
+        let lastSearchResults = [];
 
-    function backToSearch() {
-        if (editingRegistration) {
-            closeRegisterModal();
-            return;
+        function openRegisterModal(entryTypeCode) {
+            if (!IS_CLUB_ADMIN) return;
+            if (isRegistrationClosed() || isTournamentFull()) {
+                renderCategories();
+                return;
+            }
+
+            pendingEntryType = entryTypes.find(e => e.code === entryTypeCode) || null;
+            if (!pendingEntryType) return;
+
+            selectedAthletes = [];
+            eligibleCategories = [];
+            chosenCategory = null;
+            chosenBracket = null;
+            resolvedCategory = null;
+            editingRegistration = null;
+            lastSearchResults = [];
+
+            document.getElementById("registerDivisionLabel").textContent = pendingEntryType.participantCount > 1
+                ? `Registering a ${pendingEntryType.label} entry — pick ${pendingEntryType.participantCount} athletes`
+                : `Registering into: ${pendingEntryType.label}`;
+
+            document.getElementById("searchHint").textContent = pendingEntryType.requiresPara
+                ? "Only para athletes can be registered here — their para class is matched automatically from their profile."
+                : "Every athlete in your club roster is shown — age and gender are matched automatically once you pick one.";
+
+            document.getElementById("athleteSearchInput").value = "";
+            document.getElementById("searchResults").innerHTML = "";
+            document.getElementById("searchResults").classList.add("hidden");
+            document.getElementById("registerMsg").classList.add("hidden");
+            document.getElementById("confirmStep").classList.add("hidden");
+            document.getElementById("searchStep").classList.remove("hidden");
+            renderPickedAthletesBar();
+            document.getElementById("registerOverlay").classList.remove("hidden");
+            document.getElementById("athleteSearchInput").focus();
         }
-        selectedAthletes = [];
-        eligibleCategories = [];
-        chosenCategory = null;
-        chosenBracket = null;
-        resolvedCategory = null;
-        document.getElementById("athleteSearchInput").value = "";
-        document.getElementById("searchResults").innerHTML = "";
-        document.getElementById("searchResults").classList.add("hidden");
-        renderPickedAthletesBar();
-        document.getElementById("confirmStep").classList.add("hidden");
-        document.getElementById("searchStep").classList.remove("hidden");
-    }
 
-    function renderPickedAthletesBar() {
-        const bar = document.getElementById("pickedAthletesBar");
-        if (!pendingEntryType || pendingEntryType.participantCount <= 1 || selectedAthletes.length === 0) {
-            bar.classList.add("hidden");
-            bar.innerHTML = "";
-            return;
+        // Reopens the SAME modal in edit mode for an existing entry.
+        async function openEditRegistration(entryTypeCode, oldAgeCode, oldCategoryCode, athleteIdsCsv) {
+            if (!IS_CLUB_ADMIN) return;
+            if (isRegistrationClosed()) {
+                renderCategories();
+                return;
+            }
+
+            pendingEntryType = entryTypes.find(e => e.code === entryTypeCode) || null;
+            if (!pendingEntryType) return;
+
+            const athleteIds = athleteIdsCsv.split(",").filter(Boolean);
+            editingRegistration = { athleteIds, oldCategoryCode, oldAgeCode };
+            selectedAthletes = [];
+            eligibleCategories = [];
+            chosenCategory = null;
+            chosenBracket = null;
+            resolvedCategory = null;
+
+            document.getElementById("registerDivisionLabel").textContent = `Editing registration — ${pendingEntryType.label}`;
+            document.getElementById("registerMsg").classList.add("hidden");
+            document.getElementById("searchStep").classList.add("hidden");
+            document.getElementById("confirmStep").classList.remove("hidden");
+            document.getElementById("registerOverlay").classList.remove("hidden");
+
+            const summaryEl = document.getElementById("confirmSummary");
+            summaryEl.innerHTML = `<p class="text-muted" style="font-size: 0.85rem;">Loading athlete details…</p>`;
+
+            try {
+                for (const id of athleteIds) {
+                    const res = await fetch(`/api/athletes/${id}`);
+                    if (!res.ok) throw new Error(`Athlete lookup failed: ${res.status}`);
+                    selectedAthletes.push(await res.json());
+                }
+            } catch (err) {
+                console.error("Failed to load athlete details for edit", err);
+                summaryEl.innerHTML = `<p style="color: #b91c1c;">Couldn't load athlete details — try again.</p>`;
+                return;
+            }
+
+            eligibleCategories = resolveEligibleForEntry(pendingEntryType, selectedAthletes);
+            renderResolutionStep();
         }
-        bar.classList.remove("hidden");
-        bar.innerHTML = selectedAthletes.map(a => `
+
+        function closeRegisterModal() {
+            clearTimeout(searchDebounceTimer);
+            document.getElementById("registerOverlay").classList.add("hidden");
+            pendingEntryType = null;
+            selectedAthletes = [];
+            eligibleCategories = [];
+            chosenCategory = null;
+            chosenBracket = null;
+            resolvedCategory = null;
+            editingRegistration = null;
+        }
+
+        function backToSearch() {
+            if (editingRegistration) {
+                closeRegisterModal();
+                return;
+            }
+            selectedAthletes = [];
+            eligibleCategories = [];
+            chosenCategory = null;
+            chosenBracket = null;
+            resolvedCategory = null;
+            document.getElementById("athleteSearchInput").value = "";
+            document.getElementById("searchResults").innerHTML = "";
+            document.getElementById("searchResults").classList.add("hidden");
+            renderPickedAthletesBar();
+            document.getElementById("confirmStep").classList.add("hidden");
+            document.getElementById("searchStep").classList.remove("hidden");
+        }
+
+        function renderPickedAthletesBar() {
+            const bar = document.getElementById("pickedAthletesBar");
+            if (!pendingEntryType || pendingEntryType.participantCount <= 1 || selectedAthletes.length === 0) {
+                bar.classList.add("hidden");
+                bar.innerHTML = "";
+                return;
+            }
+            bar.classList.remove("hidden");
+            bar.innerHTML = selectedAthletes.map(a => `
             <span style="display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.7rem; background: var(--blue-bg); color: var(--blue-text); border-radius: 999px; font-size: 0.82rem;">
                 ${escapeHtml(a.displayName)}${a.isPara && a.paraCategory ? ` · ${escapeHtml(a.paraCategory)}` : ""}
             </span>
         `).join("");
-    }
-
-    function onSearchInput() {
-        clearTimeout(searchDebounceTimer);
-        const q = document.getElementById("athleteSearchInput").value.trim();
-        const resultsEl = document.getElementById("searchResults");
-
-        if (q.length < 2) {
-            resultsEl.innerHTML = "";
-            resultsEl.classList.add("hidden");
-            return;
         }
 
-        searchDebounceTimer = setTimeout(() => runAthleteSearch(q), 300);
-    }
+        function onSearchInput() {
+            clearTimeout(searchDebounceTimer);
+            const q = document.getElementById("athleteSearchInput").value.trim();
+            const resultsEl = document.getElementById("searchResults");
 
-    async function runAthleteSearch(q) {
-        const resultsEl = document.getElementById("searchResults");
-        resultsEl.classList.remove("hidden");
-        resultsEl.innerHTML = `<p class="text-muted" style="font-size: 0.85rem; padding: 0.75rem;">Searching…</p>`;
+            if (q.length < 2) {
+                resultsEl.innerHTML = "";
+                resultsEl.classList.add("hidden");
+                return;
+            }
 
-        try {
-            const params = new URLSearchParams({ q, limit: "8" });
-            const res = await fetch(`/api/athletes/search?${params.toString()}`);
-            if (!res.ok) throw new Error(`Search failed: ${res.status}`);
-            const data = await res.json();
-
-            const pickedIds = new Set(selectedAthletes.map(a => a.id));
-            lastSearchResults = (data.athletes || []).filter(a => !pickedIds.has(a.id));
-
-            renderSearchResults();
-        } catch (err) {
-            console.error("Athlete search failed", err);
-            resultsEl.innerHTML = `<p class="text-muted" style="font-size: 0.85rem; padding: 0.75rem;">Search failed — try again.</p>`;
-        }
-    }
-
-    // Short reason an athlete can't be picked right now, or null:
-    //   - para entry type and the athlete isn't a para athlete
-    //   - pair/team and the athlete can't share any category with the
-    //     athletes already picked (other age division, gender or class)
-    function blockReasonForEntry(athlete) {
-        if (!pendingEntryType) return null;
-        if (pendingEntryType.requiresPara && !athlete.isPara) return "Not a para athlete";
-        if (selectedAthletes.length > 0
-            && resolveEligibleForEntry(pendingEntryType, [...selectedAthletes, athlete]).length === 0) {
-            return `Doesn't fit the same category as ${selectedAthletes[0].displayName}`;
-        }
-        return null;
-    }
-
-    function isBlockedForEntry(athlete) {
-        return !!blockReasonForEntry(athlete);
-    }
-
-    function renderSearchResults() {
-        const resultsEl = document.getElementById("searchResults");
-
-        if (lastSearchResults.length === 0) {
-            resultsEl.innerHTML = `<p class="text-muted" style="font-size: 0.85rem; padding: 0.75rem;">No matching athletes in your club roster.</p>`;
-            return;
+            searchDebounceTimer = setTimeout(() => runAthleteSearch(q), 300);
         }
 
-        resultsEl.innerHTML = lastSearchResults.map((a, i) => {
-            const blockReason = blockReasonForEntry(a);
-            const blocked = !!blockReason;
-            const paraChip = a.isPara
-                ? `<span class="para-chip">${escapeHtml(a.paraCategory || "Para")}</span>`
-                : "";
-            const detail = blocked
-                ? (mixedMembersReason(pendingEntryType, [...selectedAthletes, a]) || blockReason)
-                : "";
-            return `
+        async function runAthleteSearch(q) {
+            const resultsEl = document.getElementById("searchResults");
+            resultsEl.classList.remove("hidden");
+            resultsEl.innerHTML = `<p class="text-muted" style="font-size: 0.85rem; padding: 0.75rem;">Searching…</p>`;
+
+            try {
+                const params = new URLSearchParams({ q, limit: "8" });
+                const res = await fetch(`/api/athletes/search?${params.toString()}`);
+                if (!res.ok) throw new Error(`Search failed: ${res.status}`);
+                const data = await res.json();
+
+                const pickedIds = new Set(selectedAthletes.map(a => a.id));
+                lastSearchResults = (data.athletes || []).filter(a => !pickedIds.has(a.id));
+
+                renderSearchResults();
+            } catch (err) {
+                console.error("Athlete search failed", err);
+                resultsEl.innerHTML = `<p class="text-muted" style="font-size: 0.85rem; padding: 0.75rem;">Search failed — try again.</p>`;
+            }
+        }
+
+        // Short reason an athlete can't be picked right now, or null:
+        //   - para entry type and the athlete isn't a para athlete
+        //   - pair/team and the athlete can't share any category with the
+        //     athletes already picked (other age division, gender or class)
+        function blockReasonForEntry(athlete) {
+            if (!pendingEntryType) return null;
+            if (pendingEntryType.requiresPara && !athlete.isPara) return "Not a para athlete";
+            if (selectedAthletes.length > 0
+                && resolveEligibleForEntry(pendingEntryType, [...selectedAthletes, athlete]).length === 0) {
+                return `Doesn't fit the same category as ${selectedAthletes[0].displayName}`;
+            }
+            return null;
+        }
+
+        function isBlockedForEntry(athlete) {
+            return !!blockReasonForEntry(athlete);
+        }
+
+        function renderSearchResults() {
+            const resultsEl = document.getElementById("searchResults");
+
+            if (lastSearchResults.length === 0) {
+                resultsEl.innerHTML = `<p class="text-muted" style="font-size: 0.85rem; padding: 0.75rem;">No matching athletes in your club roster.</p>`;
+                return;
+            }
+
+            resultsEl.innerHTML = lastSearchResults.map((a, i) => {
+                const blockReason = blockReasonForEntry(a);
+                const blocked = !!blockReason;
+                const paraChip = a.isPara
+                    ? `<span class="para-chip">${escapeHtml(a.paraCategory || "Para")}</span>`
+                    : "";
+                const detail = blocked
+                    ? (mixedMembersReason(pendingEntryType, [...selectedAthletes, a]) || blockReason)
+                    : "";
+                return `
             <div ${blocked ? `title="${escapeHtml(detail)}"` : `onclick="selectAthleteByIndex(${i})"`}
                 style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.65rem 0.9rem; border-bottom: 1px solid var(--border); cursor: ${blocked ? "not-allowed" : "pointer"}; ${blocked ? "opacity: 0.45;" : ""}">
                 <div>
@@ -1354,418 +1404,419 @@ immediately, with no resize listener or re-render needed.
                 </span>
             </div>
         `;
-        }).join("");
-    }
-
-    function selectAthleteByIndex(i) {
-        const athlete = lastSearchResults[i];
-        if (!athlete || !pendingEntryType) return;
-        if (isBlockedForEntry(athlete)) return;
-        if (selectedAthletes.some(a => a.id === athlete.id)) return;
-
-        selectedAthletes.push(athlete);
-
-        // Still picking members — unless the ones picked so far already
-        // fit no category, in which case show the reason right away
-        // instead of greying out everyone else with no explanation.
-        if (selectedAthletes.length < pendingEntryType.participantCount
-            && resolveEligibleForEntry(pendingEntryType, selectedAthletes).length > 0) {
-            document.getElementById("athleteSearchInput").value = "";
-            document.getElementById("searchResults").innerHTML = "";
-            document.getElementById("searchResults").classList.add("hidden");
-            renderPickedAthletesBar();
-            return;
+            }).join("");
         }
 
-        // Age, gender and class (belt + para) must fit EVERY selected athlete.
-        eligibleCategories = resolveEligibleForEntry(pendingEntryType, selectedAthletes);
-        chosenCategory = null;
-        chosenBracket = null;
-        resolvedCategory = null;
+        function selectAthleteByIndex(i) {
+            const athlete = lastSearchResults[i];
+            if (!athlete || !pendingEntryType) return;
+            if (isBlockedForEntry(athlete)) return;
+            if (selectedAthletes.some(a => a.id === athlete.id)) return;
 
-        document.getElementById("searchStep").classList.add("hidden");
-        document.getElementById("confirmStep").classList.remove("hidden");
-        renderResolutionStep();
-    }
+            selectedAthletes.push(athlete);
 
-    function renderResolutionStep() {
-        const summaryEl = document.getElementById("confirmSummary");
-        const submitBtn = document.getElementById("confirmSubmitBtn");
-        submitBtn.disabled = true;
-        submitBtn.textContent = editingRegistration ? "Save Changes" : "Confirm Registration";
+            // Still picking members — unless the ones picked so far already
+            // fit no category, in which case show the reason right away
+            // instead of greying out everyone else with no explanation.
+            if (selectedAthletes.length < pendingEntryType.participantCount
+                && resolveEligibleForEntry(pendingEntryType, selectedAthletes).length > 0) {
+                document.getElementById("athleteSearchInput").value = "";
+                document.getElementById("searchResults").innerHTML = "";
+                document.getElementById("searchResults").classList.add("hidden");
+                renderPickedAthletesBar();
+                return;
+            }
 
-        const namesLine = selectedAthletes.map(a => a.displayName).join(", ");
-        const clubLine = selectedAthletes[0] ? (selectedAthletes[0].club || "") : "";
-        const header = `
+            // Age, gender and class (belt + para) must fit EVERY selected athlete.
+            eligibleCategories = resolveEligibleForEntry(pendingEntryType, selectedAthletes);
+            chosenCategory = null;
+            chosenBracket = null;
+            resolvedCategory = null;
+
+            document.getElementById("searchStep").classList.add("hidden");
+            document.getElementById("confirmStep").classList.remove("hidden");
+            renderResolutionStep();
+        }
+
+        function renderResolutionStep() {
+            const summaryEl = document.getElementById("confirmSummary");
+            const submitBtn = document.getElementById("confirmSubmitBtn");
+            submitBtn.disabled = true;
+            submitBtn.textContent = editingRegistration ? "Save Changes" : "Confirm Registration";
+
+            const namesLine = selectedAthletes.map(a => a.displayName).join(", ");
+            const clubLine = selectedAthletes[0] ? (selectedAthletes[0].club || "") : "";
+            const header = `
             <div style="font-weight: 600;">${escapeHtml(namesLine)}</div>
             <div class="text-muted" style="font-size: 0.9rem; margin-bottom: 1rem;">${escapeHtml(clubLine)}</div>
         `;
 
-        if (eligibleCategories.length === 0) {
-            const reason = mixedMembersReason(pendingEntryType, selectedAthletes)
-                || ineligibilityReason(pendingEntryType, selectedAthletes)
-                || `No category in ${pendingEntryType.label} matches this athlete's age, gender, and belt rank.`;
-            summaryEl.innerHTML = header + `<p style="color: #b91c1c;">${escapeHtml(reason)}</p>`;
-            return;
-        }
+            if (eligibleCategories.length === 0) {
+                const reason = mixedMembersReason(pendingEntryType, selectedAthletes)
+                    || ineligibilityReason(pendingEntryType, selectedAthletes)
+                    || `No category in ${pendingEntryType.label} matches this athlete's age, gender, and belt rank.`;
+                summaryEl.innerHTML = header + `<p style="color: #b91c1c;">${escapeHtml(reason)}</p>`;
+                return;
+            }
 
-        if (!chosenCategory) {
-            if (eligibleCategories.length === 1) {
-                chosenCategory = eligibleCategories[0];
-            } else {
-                const options = eligibleCategories.map((ec, idx) => `
+            if (!chosenCategory) {
+                if (eligibleCategories.length === 1) {
+                    chosenCategory = eligibleCategories[0];
+                } else {
+                    const options = eligibleCategories.map((ec, idx) => `
                     <button type="button" onclick="chooseCategory(${idx})"
                         style="padding: 0.5rem 1.1rem; border: 1px solid var(--border); border-radius: 999px; background: none; cursor: pointer; font-size: 0.9rem;">
                         ${[ec.division.label, ec.beltClass.label, ec.gender.label].filter(Boolean).map(escapeHtml).join(" · ")}
                     </button>
                 `).join("");
-                summaryEl.innerHTML = header + `
+                    summaryEl.innerHTML = header + `
                     <label class="field-label">Eligible for more than one category — pick one</label>
                     <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem;">${options}</div>
                 `;
-                return;
+                    return;
+                }
             }
-        }
 
-        const { division, beltClass, gender } = chosenCategory;
+            const { division, beltClass, gender } = chosenCategory;
 
-        if (!chosenBracket) {
-            if (gender.weightCats.length === 1) {
-                chosenBracket = gender.weightCats[0];
-            } else {
-                const options = gender.weightCats.map((c, idx) => `
+            if (!chosenBracket) {
+                if (gender.weightCats.length === 1) {
+                    chosenBracket = gender.weightCats[0];
+                } else {
+                    const options = gender.weightCats.map((c, idx) => `
                     <button type="button" onclick="selectBracket(${idx})"
                         style="padding: 0.5rem 1.1rem; border: 1px solid var(--border); border-radius: 999px; background: none; cursor: pointer; font-size: 0.9rem;">
                         ${escapeHtml(c.label)}
                     </button>
                 `).join("");
-                summaryEl.innerHTML = header + `
+                    summaryEl.innerHTML = header + `
                     <label class="field-label">Weight bracket — ${[division.label, beltClass.label, gender.label].filter(Boolean).map(escapeHtml).join(" · ")}</label>
                     <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem;">${options}</div>
                 `;
-                return;
+                    return;
+                }
             }
-        }
 
-        resolvedCategory = {
-            code: `${pendingEntryType.code}_${chosenBracket.code}`,
-            ageCode: division.code,
-            beltClassCode: beltClass.beltCode || null,
-            paraClassCode: beltClass.paraCode || null,
-            genderCode: gender.code,
-            label: [pendingEntryType.label, division.label, beltClass.label, gender.label].filter(Boolean).join(" · ")
-                + (chosenBracket.label ? " " + chosenBracket.label : ""),
-        };
+            resolvedCategory = {
+                code: `${pendingEntryType.code}_${chosenBracket.code}`,
+                ageCode: division.code,
+                beltClassCode: beltClass.beltCode || null,
+                paraClassCode: beltClass.paraCode || null,
+                genderCode: gender.code,
+                label: [pendingEntryType.label, division.label, beltClass.label, gender.label].filter(Boolean).join(" · ")
+                    + (chosenBracket.label ? " " + chosenBracket.label : ""),
+            };
 
-        submitBtn.disabled = false;
-        summaryEl.innerHTML = header + `
+            submitBtn.disabled = false;
+            summaryEl.innerHTML = header + `
             <div style="padding: 0.75rem 1rem; background: var(--blue-bg); color: var(--blue-text); border-radius: 6px; font-size: 0.92rem;">
                 ${editingRegistration ? "Moving to" : "Registering into"} <strong>${escapeHtml(resolvedCategory.label)}</strong>
             </div>
         `;
-    }
+        }
 
-    function chooseCategory(index) {
-        chosenCategory = eligibleCategories[index];
-        chosenBracket = null;
-        renderResolutionStep();
-    }
+        function chooseCategory(index) {
+            chosenCategory = eligibleCategories[index];
+            chosenBracket = null;
+            renderResolutionStep();
+        }
 
-    function selectBracket(index) {
-        if (!chosenCategory) return;
-        chosenBracket = chosenCategory.gender.weightCats[index];
-        renderResolutionStep();
-    }
+        function selectBracket(index) {
+            if (!chosenCategory) return;
+            chosenBracket = chosenCategory.gender.weightCats[index];
+            renderResolutionStep();
+        }
 
-    async function confirmRegistration() {
-        if (!pendingEntryType || selectedAthletes.length === 0 || !resolvedCategory || !IS_CLUB_ADMIN) return;
+        async function confirmRegistration() {
+            if (!pendingEntryType || selectedAthletes.length === 0 || !resolvedCategory || !IS_CLUB_ADMIN) return;
 
-        const submitBtn = document.getElementById("confirmSubmitBtn");
-        const msg = document.getElementById("registerMsg");
-        const isEdit = !!editingRegistration;
+            const submitBtn = document.getElementById("confirmSubmitBtn");
+            const msg = document.getElementById("registerMsg");
+            const isEdit = !!editingRegistration;
 
-        submitBtn.disabled = true;
-        submitBtn.textContent = isEdit ? "Saving…" : "Registering…";
-        msg.classList.add("hidden");
-        msg.style.background = "";
-        msg.style.color = "";
+            submitBtn.disabled = true;
+            submitBtn.textContent = isEdit ? "Saving…" : "Registering…";
+            msg.classList.add("hidden");
+            msg.style.background = "";
+            msg.style.color = "";
 
-        try {
-            const res = isEdit
-                ? await fetch(`/api/tournaments/${TOURNAMENT_ID}/registrations/move`, {
-                    method: "PUT",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        athleteIds: editingRegistration.athleteIds,
-                        oldCategoryCode: editingRegistration.oldCategoryCode,
-                        oldAgeCode: editingRegistration.oldAgeCode,
-                        newEntryTypeCode: pendingEntryType.code,
-                        newAgeCode: resolvedCategory.ageCode,
-                        newBeltClassCode: resolvedCategory.beltClassCode,
-                        newParaClassCode: resolvedCategory.paraClassCode,
-                        newGenderCode: resolvedCategory.genderCode,
-                        newCategoryCode: resolvedCategory.code,
-                        newCategoryLabel: resolvedCategory.label,
-                    }),
-                })
-                : await fetch(`/api/tournaments/${TOURNAMENT_ID}/registrations`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        athleteIds: selectedAthletes.map(a => a.id),
-                        entryTypeCode: pendingEntryType.code,
-                        ageCode: resolvedCategory.ageCode,
-                        beltClassCode: resolvedCategory.beltClassCode,
-                        paraClassCode: resolvedCategory.paraClassCode,
-                        genderCode: resolvedCategory.genderCode,
-                        categoryCode: resolvedCategory.code,
-                        categoryLabel: resolvedCategory.label,
-                    }),
-                });
+            try {
+                const res = isEdit
+                    ? await fetch(`/api/tournaments/${TOURNAMENT_ID}/registrations/move`, {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            athleteIds: editingRegistration.athleteIds,
+                            oldCategoryCode: editingRegistration.oldCategoryCode,
+                            oldAgeCode: editingRegistration.oldAgeCode,
+                            newEntryTypeCode: pendingEntryType.code,
+                            newAgeCode: resolvedCategory.ageCode,
+                            newBeltClassCode: resolvedCategory.beltClassCode,
+                            newParaClassCode: resolvedCategory.paraClassCode,
+                            newGenderCode: resolvedCategory.genderCode,
+                            newCategoryCode: resolvedCategory.code,
+                            newCategoryLabel: resolvedCategory.label,
+                        }),
+                    })
+                    : await fetch(`/api/tournaments/${TOURNAMENT_ID}/registrations`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            athleteIds: selectedAthletes.map(a => a.id),
+                            entryTypeCode: pendingEntryType.code,
+                            ageCode: resolvedCategory.ageCode,
+                            beltClassCode: resolvedCategory.beltClassCode,
+                            paraClassCode: resolvedCategory.paraClassCode,
+                            genderCode: resolvedCategory.genderCode,
+                            categoryCode: resolvedCategory.code,
+                            categoryLabel: resolvedCategory.label,
+                        }),
+                    });
 
-            if (!res.ok) {
-                const body = await res.json().catch(() => ({}));
-                throw new Error(body.detail || `Request failed (${res.status})`);
+                if (!res.ok) {
+                    const body = await res.json().catch(() => ({}));
+                    throw new Error(body.detail || `Request failed (${res.status})`);
+                }
+
+                if (isEdit) {
+                    categoryCounts[editingRegistration.oldCategoryCode] = Math.max(0, (categoryCounts[editingRegistration.oldCategoryCode] || 1) - 1);
+                    categoryCounts[resolvedCategory.code] = (categoryCounts[resolvedCategory.code] || 0) + 1;
+                    invalidateRoster(editingRegistration.oldAgeCode);
+                } else {
+                    categoryCounts[resolvedCategory.code] = (categoryCounts[resolvedCategory.code] || 0) + 1;
+                    totalRegistered += 1;
+                }
+                invalidateRoster(resolvedCategory.ageCode);
+
+                const namesLine = selectedAthletes.map(a => a.displayName).join(", ");
+                msg.textContent = isEdit
+                    ? `${namesLine} moved to ${resolvedCategory.label}.`
+                    : `${namesLine} registered in ${resolvedCategory.label}.`;
+                msg.classList.remove("hidden");
+
+                renderCategories();
+                setTimeout(closeRegisterModal, 1300);
+            } catch (err) {
+                console.error("Registration request failed", err);
+                msg.textContent = err.message || "Something went wrong — please try again.";
+                msg.style.background = "#fee2e2";
+                msg.style.color = "#b91c1c";
+                msg.classList.remove("hidden");
+                submitBtn.disabled = false;
+                submitBtn.textContent = isEdit ? "Save Changes" : "Confirm Registration";
             }
+        }
 
-            if (isEdit) {
-                categoryCounts[editingRegistration.oldCategoryCode] = Math.max(0, (categoryCounts[editingRegistration.oldCategoryCode] || 1) - 1);
-                categoryCounts[resolvedCategory.code] = (categoryCounts[resolvedCategory.code] || 0) + 1;
-                invalidateRoster(editingRegistration.oldAgeCode);
-            } else {
-                categoryCounts[resolvedCategory.code] = (categoryCounts[resolvedCategory.code] || 0) + 1;
-                totalRegistered += 1;
+        function escapeHtml(str) {
+            return String(str ?? "").replace(/[&<>"']/g, ch => ({
+                "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+            }[ch]));
+        }
+
+        // ── STATUS BAR ────────────────────────────────────────────────────
+        // The server renders the first state; this keeps it right while the
+        // page stays open (countdown, deadline passing, tournament filling up).
+        // Dates are compared in the venue's time zone, like the server does.
+        const VENUE_TZ = "Europe/Bratislava";
+        const REG_OPEN = {{ tournament.isRegistrationOpen | tojson }};
+        const EXTERNAL_REG = {{ (not tournament.isRegistrationOpen and v.externalUrl) | tojson }};
+        const MAX_ENTRIES = {{ v.maxEntries | tojson }};
+        const DEADLINE_LABEL = {{ (v.deadline.label if v.deadline else "") | tojson }};
+        const START_LABEL = {{ ((v.start.label ~ ", " ~v.start.time ~ " " ~v.start.tz) if v.start else "") | tojson }};
+        const START_TIME_LABEL = {{ ((v.start.time ~ " " ~v.start.tz) if v.start else "") | tojson }};
+        const CLOSING_SOON_MS = 3 * 24 * 3600 * 1000;
+        let countsLoaded = false;
+
+        function venueDay(d) {
+            // en-CA formats as YYYY-MM-DD, so plain string comparison works.
+            return new Intl.DateTimeFormat("en-CA", { timeZone: VENUE_TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+        }
+
+        function isTournamentFull() {
+            return !!MAX_ENTRIES && countsLoaded && totalRegistered >= MAX_ENTRIES;
+        }
+
+        function currentPhase() {
+            const now = new Date();
+            if (TOURNAMENT_START) {
+                const today = venueDay(now), startDay = venueDay(TOURNAMENT_START);
+                if (today > startDay) return "finished";
+                if (now >= TOURNAMENT_START || today === startDay) return "today";
             }
-            invalidateRoster(resolvedCategory.ageCode);
-
-            const namesLine = selectedAthletes.map(a => a.displayName).join(", ");
-            msg.textContent = isEdit
-                ? `${namesLine} moved to ${resolvedCategory.label}.`
-                : `${namesLine} registered in ${resolvedCategory.label}.`;
-            msg.classList.remove("hidden");
-
-            renderCategories();
-            setTimeout(closeRegisterModal, 1300);
-        } catch (err) {
-            console.error("Registration request failed", err);
-            msg.textContent = err.message || "Something went wrong — please try again.";
-            msg.style.background = "#fee2e2";
-            msg.style.color = "#b91c1c";
-            msg.classList.remove("hidden");
-            submitBtn.disabled = false;
-            submitBtn.textContent = isEdit ? "Save Changes" : "Confirm Registration";
+            if (REG_OPEN) {
+                if (isRegistrationClosed()) return "closed";
+                if (isTournamentFull()) return "full";
+                if (REGISTRATION_DEADLINE && REGISTRATION_DEADLINE - now <= CLOSING_SOON_MS) return "closing";
+                return "open";
+            }
+            return EXTERNAL_REG ? "external" : "none";
         }
-    }
 
-    function escapeHtml(str) {
-        return String(str ?? "").replace(/[&<>"']/g, ch => ({
-            "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-        }[ch]));
-    }
-
-    // ── STATUS BAR ────────────────────────────────────────────────────
-    // The server renders the first state; this keeps it right while the
-    // page stays open (countdown, deadline passing, tournament filling up).
-    // Dates are compared in the venue's time zone, like the server does.
-    const VENUE_TZ = "Europe/Bratislava";
-    const REG_OPEN = {{ tournament.isRegistrationOpen | tojson }};
-    const EXTERNAL_REG = {{ (not tournament.isRegistrationOpen and v.externalUrl) | tojson }};
-    const MAX_ENTRIES = {{ v.maxEntries | tojson }};
-    const DEADLINE_LABEL = {{ (v.deadline.label if v.deadline else "") | tojson }};
-    const START_LABEL = {{ ((v.start.label ~ ", " ~ v.start.time ~ " " ~ v.start.tz) if v.start else "") | tojson }};
-    const START_TIME_LABEL = {{ ((v.start.time ~ " " ~ v.start.tz) if v.start else "") | tojson }};
-    const CLOSING_SOON_MS = 3 * 24 * 3600 * 1000;
-    let countsLoaded = false;
-
-    function venueDay(d) {
-        // en-CA formats as YYYY-MM-DD, so plain string comparison works.
-        return new Intl.DateTimeFormat("en-CA", { timeZone: VENUE_TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
-    }
-
-    function isTournamentFull() {
-        return !!MAX_ENTRIES && countsLoaded && totalRegistered >= MAX_ENTRIES;
-    }
-
-    function currentPhase() {
-        const now = new Date();
-        if (TOURNAMENT_START) {
-            const today = venueDay(now), startDay = venueDay(TOURNAMENT_START);
-            if (today > startDay) return "finished";
-            if (now >= TOURNAMENT_START || today === startDay) return "today";
+        function timeLeft(target) {
+            const ms = target - Date.now();
+            if (ms <= 0) return "";
+            const m = Math.floor(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+            if (d > 0) return `${d}d ${String(h).padStart(2, "0")}h`;
+            if (h > 0) return `${h}h ${String(mm).padStart(2, "0")}m`;
+            return `${Math.max(1, mm)}m`;
         }
-        if (REG_OPEN) {
-            if (isRegistrationClosed()) return "closed";
-            if (isTournamentFull()) return "full";
-            if (REGISTRATION_DEADLINE && REGISTRATION_DEADLINE - now <= CLOSING_SOON_MS) return "closing";
-            return "open";
+
+        function renderStatus() {
+            const bar = document.getElementById("statusBar");
+            if (!bar) return;
+            const phase = currentPhase();
+            const started = TOURNAMENT_START && Date.now() >= TOURNAMENT_START.getTime();
+            const closes = DEADLINE_LABEL ? `Closes ${DEADLINE_LABEL}` : "No registration deadline set";
+            const text = {
+                open: ["Registration open", closes, REGISTRATION_DEADLINE],
+                closing: ["Registration closes soon", closes, REGISTRATION_DEADLINE],
+                full: ["Tournament full", `All ${MAX_ENTRIES} places are taken. Contact the organiser about a late entry.`, null],
+                closed: ["Registration closed", START_LABEL ? `Competition starts ${START_LABEL}` : "", TOURNAMENT_START],
+                today: started ? ["Competition in progress", "Follow the live stream and results on this page.", null]
+                    : ["Competition day", START_TIME_LABEL ? `Starts at ${START_TIME_LABEL}` : "", TOURNAMENT_START],
+                finished: ["Tournament finished", REG_OPEN ? "Results are in the categories and the entry list below." : "", null],
+                external: ["Registration on another site", "This tournament takes registrations outside TrueVAR.", null],
+                none: ["Registration isn't open on TrueVAR", "Check back later or contact the organiser.", null],
+            }[phase];
+
+            bar.dataset.phase = phase;
+            document.getElementById("statusTitle").textContent = text[0];
+            document.getElementById("statusDetail").textContent = text[1];
+            const clock = document.getElementById("statusClock");
+            const left = text[2] ? timeLeft(text[2]) : "";
+            clock.hidden = !left;
+            clock.textContent = left ? `${left} left` : "";
+
+            const fill = document.getElementById("capacityFill");
+            if (fill && MAX_ENTRIES) {
+                const pct = countsLoaded ? Math.min(100, Math.round(totalRegistered / MAX_ENTRIES * 100)) : 0;
+                fill.style.width = `${pct}%`;
+                fill.dataset.level = pct >= 100 ? "full" : pct >= 85 ? "high" : "ok";
+                document.getElementById("capacityBar").setAttribute("aria-valuenow", countsLoaded ? totalRegistered : 0);
+                document.getElementById("capacityLabel").textContent = countsLoaded
+                    ? `${totalRegistered} / ${MAX_ENTRIES} entries · ${Math.max(0, MAX_ENTRIES - totalRegistered)} left`
+                    : `– / ${MAX_ENTRIES} entries`;
+            }
         }
-        return EXTERNAL_REG ? "external" : "none";
-    }
 
-    function timeLeft(target) {
-        const ms = target - Date.now();
-        if (ms <= 0) return "";
-        const m = Math.floor(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
-        if (d > 0) return `${d}d ${String(h).padStart(2, "0")}h`;
-        if (h > 0) return `${h}h ${String(mm).padStart(2, "0")}m`;
-        return `${Math.max(1, mm)}m`;
-    }
+        renderStatus();
+        setInterval(renderStatus, 30000);
 
-    function renderStatus() {
-        const bar = document.getElementById("statusBar");
-        if (!bar) return;
-        const phase = currentPhase();
-        const started = TOURNAMENT_START && Date.now() >= TOURNAMENT_START.getTime();
-        const closes = DEADLINE_LABEL ? `Closes ${DEADLINE_LABEL}` : "No registration deadline set";
-        const text = {
-            open: ["Registration open", closes, REGISTRATION_DEADLINE],
-            closing: ["Registration closes soon", closes, REGISTRATION_DEADLINE],
-            full: ["Tournament full", `All ${MAX_ENTRIES} places are taken. Contact the organiser about a late entry.`, null],
-            closed: ["Registration closed", START_LABEL ? `Competition starts ${START_LABEL}` : "", TOURNAMENT_START],
-            today: started ? ["Competition in progress", "Follow the live stream and results on this page.", null]
-                : ["Competition day", START_TIME_LABEL ? `Starts at ${START_TIME_LABEL}` : "", TOURNAMENT_START],
-            finished: ["Tournament finished", REG_OPEN ? "Results are in the categories and the entry list below." : "", null],
-            external: ["Registration on another site", "This tournament takes registrations outside TrueVAR.", null],
-            none: ["Registration isn't open on TrueVAR", "Check back later or contact the organiser.", null],
-        }[phase];
+    </script>
 
-        bar.dataset.phase = phase;
-        document.getElementById("statusTitle").textContent = text[0];
-        document.getElementById("statusDetail").textContent = text[1];
-        const clock = document.getElementById("statusClock");
-        const left = text[2] ? timeLeft(text[2]) : "";
-        clock.hidden = !left;
-        clock.textContent = left ? `${left} left` : "";
+    <!-- ── COACHES ─────────────────────────────────────────────────────── -->
+    {# Coaches registered for this tournament (officials_router.py). Placed
+    after the main script block because it reuses TOURNAMENT_ID, IS_CLUB_ADMIN,
+    ADMIN_CLUB_ID, REGISTRATION_DEADLINE, TOURNAMENT_START,
+    isRegistrationClosed, isTournamentStarted, escapeHtml and
+    countryFlagEmoji. Same rules as athlete entries: add until the
+    registration deadline, remove until the tournament starts — the server
+    enforces both, this only hides buttons. #}
+    {% if tournament.isRegistrationOpen %}
+    <div id="coachesSection" class="t-section">
+        {# Same panel/padding as the entry-type panels above; collapsed by default. #}
+        <details class="panel" id="coachesPanel"
+            style="padding: clamp(0.9rem, 3vw, 1.25rem) clamp(1rem, 3.5vw, 1.5rem); margin-bottom: 0.85rem;">
+            <summary
+                style="display: flex; justify-content: space-between; align-items: center; cursor: pointer; list-style: revert; gap: 1rem;">
+                <span style="display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap;">
+                    <span style="font-weight: 700; font-size: 1.05rem;">Coaches</span>
+                    <span id="coachCount" class="text-muted" style="font-weight: 400; font-size: 0.82rem;"></span>
+                </span>
+                <span id="coachRegisterBtnSlot"></span>
+            </summary>
+            <div style="margin-top: 0.65rem;">
+                <p class="text-muted" style="font-size: 0.85rem; margin-bottom: 0.25rem;">
+                    Coaches accompanying club athletes at this tournament. Only club members with Coach status on
+                    their profile can be registered.
+                </p>
+                <div id="coachesList">
+                    <p class="text-muted" style="font-size: 0.85rem;">Loading coaches…</p>
+                </div>
+            </div>
+        </details>
+    </div>
 
-        const fill = document.getElementById("capacityFill");
-        if (fill && MAX_ENTRIES) {
-            const pct = countsLoaded ? Math.min(100, Math.round(totalRegistered / MAX_ENTRIES * 100)) : 0;
-            fill.style.width = `${pct}%`;
-            fill.dataset.level = pct >= 100 ? "full" : pct >= 85 ? "high" : "ok";
-            document.getElementById("capacityBar").setAttribute("aria-valuenow", countsLoaded ? totalRegistered : 0);
-            document.getElementById("capacityLabel").textContent = countsLoaded
-                ? `${totalRegistered} / ${MAX_ENTRIES} entries · ${Math.max(0, MAX_ENTRIES - totalRegistered)} left`
-                : `– / ${MAX_ENTRIES} entries`;
-        }
-    }
-
-    renderStatus();
-    setInterval(renderStatus, 30000);
-
-</script>
-
-<!-- ── COACHES ─────────────────────────────────────────────────────── -->
-{# Coaches registered for this tournament (officials_router.py). Placed
-after the main script block because it reuses TOURNAMENT_ID, IS_CLUB_ADMIN,
-ADMIN_CLUB_ID, REGISTRATION_DEADLINE, TOURNAMENT_START,
-isRegistrationClosed, isTournamentStarted, escapeHtml and
-countryFlagEmoji. Same rules as athlete entries: add until the
-registration deadline, remove until the tournament starts — the server
-enforces both, this only hides buttons. #}
-{% if tournament.isRegistrationOpen %}
-<div id="coachesSection" class="t-section">
-    {# Same panel/padding as the entry-type panels above; collapsed by default. #}
-    <details class="panel" id="coachesPanel"
-        style="padding: clamp(0.9rem, 3vw, 1.25rem) clamp(1rem, 3.5vw, 1.5rem); margin-bottom: 0.85rem;">
-        <summary
-            style="display: flex; justify-content: space-between; align-items: center; cursor: pointer; list-style: revert; gap: 1rem;">
-            <span style="display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap;">
-                <span style="font-weight: 700; font-size: 1.05rem;">Coaches</span>
-                <span id="coachCount" class="text-muted" style="font-weight: 400; font-size: 0.82rem;"></span>
-            </span>
-            <span id="coachRegisterBtnSlot"></span>
-        </summary>
-        <div style="margin-top: 0.65rem;">
-            <p class="text-muted" style="font-size: 0.85rem; margin-bottom: 0.25rem;">
-                Coaches accompanying club athletes at this tournament. Only club members with Coach status on
-                their profile can be registered.
+    <div id="coachOverlay" class="hidden"
+        style="position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 1.5rem;">
+        <div class="panel" style="padding: 2rem; max-width: 520px; width: 100%; max-height: 85vh; overflow-y: auto;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
+                <h3 style="margin: 0;">Register Coach</h3>
+                <a href="/athletes/new" target="_blank" rel="noopener"
+                    title="Opens in a new tab — come back here and search for the new athlete" class="btn btn-secondary"
+                    style="font-size: 0.8rem; padding: 0.3rem 0.75rem; text-decoration: none; border: 1px solid var(--border); background: var(--bg-alt); color: var(--ink); border-radius: 6px;">
+                    + Create Athlete ↗
+                </a>
+            </div>
+            <p class="text-muted" style="font-size: 0.9rem; margin-bottom: 1rem;">
+                Search your club roster — only members with Coach status are listed.
             </p>
-            <div id="coachesList">
-                <p class="text-muted" style="font-size: 0.85rem;">Loading coaches…</p>
+
+            <input type="text" id="coachSearchInput" placeholder="Type a first or last name…"
+                oninput="onCoachSearchInput()" autocomplete="off" style="margin-bottom: 0.75rem;">
+
+            <div id="coachSearchResults" class="hidden"
+                style="min-height: 3rem; max-height: 260px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px;">
+            </div>
+
+            <p id="coachMsg" class="hidden"
+                style="border-radius: 6px; padding: 0.85rem 1rem; font-size: 0.95rem; margin-top: 1rem;"></p>
+
+            <div style="display: flex; justify-content: flex-end; margin-top: 1.25rem;">
+                <button type="button" onclick="closeCoachModal()"
+                    style="background: none; border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 1.25rem; cursor: pointer;">
+                    Close
+                </button>
             </div>
         </div>
-    </details>
-</div>
-
-<div id="coachOverlay" class="hidden"
-    style="position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 1.5rem;">
-    <div class="panel" style="padding: 2rem; max-width: 520px; width: 100%; max-height: 85vh; overflow-y: auto;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
-            <h3 style="margin: 0;">Register Coach</h3>
-            <a href="/athletes/new" target="_blank" rel="noopener" title="Opens in a new tab — come back here and search for the new athlete" class="btn btn-secondary"
-                style="font-size: 0.8rem; padding: 0.3rem 0.75rem; text-decoration: none; border: 1px solid var(--border); background: var(--bg-alt); color: var(--ink); border-radius: 6px;">
-                + Create Athlete ↗
-            </a>
-        </div>
-        <p class="text-muted" style="font-size: 0.9rem; margin-bottom: 1rem;">
-            Search your club roster — only members with Coach status are listed.
-        </p>
-
-        <input type="text" id="coachSearchInput" placeholder="Type a first or last name…" oninput="onCoachSearchInput()"
-            autocomplete="off" style="margin-bottom: 0.75rem;">
-
-        <div id="coachSearchResults" class="hidden"
-            style="min-height: 3rem; max-height: 260px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px;">
-        </div>
-
-        <p id="coachMsg" class="hidden"
-            style="border-radius: 6px; padding: 0.85rem 1rem; font-size: 0.95rem; margin-top: 1rem;"></p>
-
-        <div style="display: flex; justify-content: flex-end; margin-top: 1.25rem;">
-            <button type="button" onclick="closeCoachModal()"
-                style="background: none; border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 1.25rem; cursor: pointer;">
-                Close
-            </button>
-        </div>
     </div>
-</div>
 
-<script>
-    let tournamentCoaches = [];
-    let coachSearchTimer = null;
-    let coachSearchHits = [];
-    let coachSubmitting = false;
+    <script>
+        let tournamentCoaches = [];
+        let coachSearchTimer = null;
+        let coachSearchHits = [];
+        let coachSubmitting = false;
 
-    async function loadCoaches() {
-        try {
-            const res = await fetch(`/api/tournaments/${TOURNAMENT_ID}/officials?role=coach`, { cache: "no-store" });
-            if (!res.ok) throw new Error(`Coaches fetch failed: ${res.status}`);
-            const data = await res.json();
-            tournamentCoaches = data.officials || [];
-        } catch (err) {
-            console.error("Failed to load coaches", err);
-            document.getElementById("coachesList").innerHTML =
-                `<p class="text-muted" style="font-size: 0.85rem;">Couldn't load coaches — try reloading the page.</p>`;
-            return;
+        async function loadCoaches() {
+            try {
+                const res = await fetch(`/api/tournaments/${TOURNAMENT_ID}/officials?role=coach`, { cache: "no-store" });
+                if (!res.ok) throw new Error(`Coaches fetch failed: ${res.status}`);
+                const data = await res.json();
+                tournamentCoaches = data.officials || [];
+            } catch (err) {
+                console.error("Failed to load coaches", err);
+                document.getElementById("coachesList").innerHTML =
+                    `<p class="text-muted" style="font-size: 0.85rem;">Couldn't load coaches — try reloading the page.</p>`;
+                return;
+            }
+            renderCoaches();
         }
-        renderCoaches();
-    }
 
-    function renderCoaches() {
-        const canRegister = IS_CLUB_ADMIN && !isRegistrationClosed();
-        document.getElementById("coachRegisterBtnSlot").innerHTML = canRegister ? `
+        function renderCoaches() {
+            const canRegister = IS_CLUB_ADMIN && !isRegistrationClosed();
+            document.getElementById("coachRegisterBtnSlot").innerHTML = canRegister ? `
             <button type="button" class="btn btn-primary" style="padding: 0.4rem 1.1rem; font-size: 0.85rem;"
                 onclick="event.preventDefault(); event.stopPropagation(); openCoachModal()">Register Coach</button>
         ` : "";
-        document.getElementById("coachCount").textContent = `${tournamentCoaches.length} registered`;
+            document.getElementById("coachCount").textContent = `${tournamentCoaches.length} registered`;
 
-        const listEl = document.getElementById("coachesList");
-        if (tournamentCoaches.length === 0) {
-            listEl.innerHTML = `
+            const listEl = document.getElementById("coachesList");
+            if (tournamentCoaches.length === 0) {
+                listEl.innerHTML = `
                 <div style="margin-top: 0.5rem; border: 1px solid var(--border); border-radius: 8px; padding: 0.55rem 0.75rem;">
                     <p class="text-muted" style="font-size: 0.85rem;">No coaches registered yet.</p>
                 </div>`;
-            return;
-        }
+                return;
+            }
 
-        const clubs = {};
-        tournamentCoaches.forEach(c => {
-            const key = c.clubId || "__none__";
-            (clubs[key] = clubs[key] || { clubId: c.clubId, clubName: c.clubName || "No club on file", coaches: [] })
-                .coaches.push(c);
-        });
+            const clubs = {};
+            tournamentCoaches.forEach(c => {
+                const key = c.clubId || "__none__";
+                (clubs[key] = clubs[key] || { clubId: c.clubId, clubName: c.clubName || "No club on file", coaches: [] })
+                    .coaches.push(c);
+            });
 
-        listEl.innerHTML = Object.values(clubs).map(club => `
+            listEl.innerHTML = Object.values(clubs).map(club => `
             <div style="margin-top: 0.5rem; border: 1px solid var(--border); border-radius: 8px; padding: 0.55rem 0.75rem;">
                 <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.92rem; font-weight: 600;">
                     <span>${escapeHtml(club.clubName)}</span>
@@ -1773,10 +1824,10 @@ enforces both, this only hides buttons. #}
                 </div>
                 <div style="margin-top: 0.35rem;">
                     ${club.coaches.map(c => {
-            const flag = countryFlagEmoji(c.country);
-            const canRemove = IS_CLUB_ADMIN && ADMIN_CLUB_ID && c.clubId === ADMIN_CLUB_ID && !isTournamentStarted();
-            const meta = [c.level, c.licenseId].filter(Boolean).join(" · ");
-            return `
+                const flag = countryFlagEmoji(c.country);
+                const canRemove = IS_CLUB_ADMIN && ADMIN_CLUB_ID && c.clubId === ADMIN_CLUB_ID && !isTournamentStarted();
+                const meta = [c.level, c.licenseId].filter(Boolean).join(" · ");
+                return `
                             <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.3rem 0; font-size: 0.88rem;">
                                 <span>${flag ? flag + " " : ""}${escapeHtml(c.name)}${meta ? ` <span class="text-muted">(${escapeHtml(meta)})</span>` : ""}</span>
                                 ${canRemove ? `
@@ -1789,72 +1840,72 @@ enforces both, this only hides buttons. #}
                                     </button>` : ""}
                             </div>
                         `;
-        }).join("")}
+            }).join("")}
                 </div>
             </div>
         `).join("");
-    }
-
-    function showCoachMsg(text, isError) {
-        const msg = document.getElementById("coachMsg");
-        msg.textContent = text;
-        msg.style.background = isError ? "#fee2e2" : "var(--blue-bg)";
-        msg.style.color = isError ? "#b91c1c" : "var(--blue-text)";
-        msg.classList.remove("hidden");
-    }
-
-    function openCoachModal() {
-        if (!IS_CLUB_ADMIN || isRegistrationClosed()) { renderCoaches(); return; }
-        coachSearchHits = [];
-        document.getElementById("coachSearchInput").value = "";
-        document.getElementById("coachSearchResults").innerHTML = "";
-        document.getElementById("coachSearchResults").classList.add("hidden");
-        document.getElementById("coachMsg").classList.add("hidden");
-        document.getElementById("coachOverlay").classList.remove("hidden");
-        document.getElementById("coachSearchInput").focus();
-    }
-
-    function closeCoachModal() {
-        clearTimeout(coachSearchTimer);
-        document.getElementById("coachOverlay").classList.add("hidden");
-    }
-
-    function onCoachSearchInput() {
-        clearTimeout(coachSearchTimer);
-        const q = document.getElementById("coachSearchInput").value.trim();
-        const resultsEl = document.getElementById("coachSearchResults");
-        if (q.length < 2) {
-            resultsEl.innerHTML = "";
-            resultsEl.classList.add("hidden");
-            return;
-        }
-        coachSearchTimer = setTimeout(() => runCoachSearch(q), 300);
-    }
-
-    async function runCoachSearch(q) {
-        const resultsEl = document.getElementById("coachSearchResults");
-        resultsEl.classList.remove("hidden");
-        resultsEl.innerHTML = `<p class="text-muted" style="font-size: 0.85rem; padding: 0.75rem;">Searching…</p>`;
-        try {
-            const params = new URLSearchParams({ q, limit: "8", role: "coach" });
-            const res = await fetch(`/api/athletes/search?${params.toString()}`);
-            if (!res.ok) throw new Error(`Search failed: ${res.status}`);
-            coachSearchHits = (await res.json()).athletes || [];
-        } catch (err) {
-            console.error("Coach search failed", err);
-            resultsEl.innerHTML = `<p class="text-muted" style="font-size: 0.85rem; padding: 0.75rem;">Search failed — try again.</p>`;
-            return;
         }
 
-        if (coachSearchHits.length === 0) {
-            resultsEl.innerHTML = `<p class="text-muted" style="font-size: 0.85rem; padding: 0.75rem;">No coaches with that name in your club. Give someone Coach status on their profile first.</p>`;
-            return;
+        function showCoachMsg(text, isError) {
+            const msg = document.getElementById("coachMsg");
+            msg.textContent = text;
+            msg.style.background = isError ? "#fee2e2" : "var(--blue-bg)";
+            msg.style.color = isError ? "#b91c1c" : "var(--blue-text)";
+            msg.classList.remove("hidden");
         }
 
-        const registered = new Set(tournamentCoaches.map(c => c.athleteId));
-        resultsEl.innerHTML = coachSearchHits.map((a, i) => {
-            const done = registered.has(a.id);
-            return `
+        function openCoachModal() {
+            if (!IS_CLUB_ADMIN || isRegistrationClosed()) { renderCoaches(); return; }
+            coachSearchHits = [];
+            document.getElementById("coachSearchInput").value = "";
+            document.getElementById("coachSearchResults").innerHTML = "";
+            document.getElementById("coachSearchResults").classList.add("hidden");
+            document.getElementById("coachMsg").classList.add("hidden");
+            document.getElementById("coachOverlay").classList.remove("hidden");
+            document.getElementById("coachSearchInput").focus();
+        }
+
+        function closeCoachModal() {
+            clearTimeout(coachSearchTimer);
+            document.getElementById("coachOverlay").classList.add("hidden");
+        }
+
+        function onCoachSearchInput() {
+            clearTimeout(coachSearchTimer);
+            const q = document.getElementById("coachSearchInput").value.trim();
+            const resultsEl = document.getElementById("coachSearchResults");
+            if (q.length < 2) {
+                resultsEl.innerHTML = "";
+                resultsEl.classList.add("hidden");
+                return;
+            }
+            coachSearchTimer = setTimeout(() => runCoachSearch(q), 300);
+        }
+
+        async function runCoachSearch(q) {
+            const resultsEl = document.getElementById("coachSearchResults");
+            resultsEl.classList.remove("hidden");
+            resultsEl.innerHTML = `<p class="text-muted" style="font-size: 0.85rem; padding: 0.75rem;">Searching…</p>`;
+            try {
+                const params = new URLSearchParams({ q, limit: "8", role: "coach" });
+                const res = await fetch(`/api/athletes/search?${params.toString()}`);
+                if (!res.ok) throw new Error(`Search failed: ${res.status}`);
+                coachSearchHits = (await res.json()).athletes || [];
+            } catch (err) {
+                console.error("Coach search failed", err);
+                resultsEl.innerHTML = `<p class="text-muted" style="font-size: 0.85rem; padding: 0.75rem;">Search failed — try again.</p>`;
+                return;
+            }
+
+            if (coachSearchHits.length === 0) {
+                resultsEl.innerHTML = `<p class="text-muted" style="font-size: 0.85rem; padding: 0.75rem;">No coaches with that name in your club. Give someone Coach status on their profile first.</p>`;
+                return;
+            }
+
+            const registered = new Set(tournamentCoaches.map(c => c.athleteId));
+            resultsEl.innerHTML = coachSearchHits.map((a, i) => {
+                const done = registered.has(a.id);
+                return `
                 <div ${done ? "" : `onclick="registerCoachByIndex(${i})"`}
                     style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.65rem 0.9rem; border-bottom: 1px solid var(--border); cursor: ${done ? "default" : "pointer"}; ${done ? "opacity: 0.5;" : ""}">
                     <div>
@@ -1863,138 +1914,155 @@ enforces both, this only hides buttons. #}
                     </div>
                 </div>
             `;
-        }).join("");
-    }
+            }).join("");
+        }
 
-    async function registerCoachByIndex(i) {
-        const a = coachSearchHits[i];
-        if (!a || coachSubmitting) return;
-        coachSubmitting = true;
-        try {
-            const res = await fetch(`/api/tournaments/${TOURNAMENT_ID}/officials`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ athleteId: a.id, role: "coach" }),
-            });
-            if (!res.ok) {
-                const body = await res.json().catch(() => ({}));
-                throw new Error(body.detail || `Registration failed (${res.status})`);
+        async function registerCoachByIndex(i) {
+            const a = coachSearchHits[i];
+            if (!a || coachSubmitting) return;
+            coachSubmitting = true;
+            try {
+                const res = await fetch(`/api/tournaments/${TOURNAMENT_ID}/officials`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ athleteId: a.id, role: "coach" }),
+                });
+                if (!res.ok) {
+                    const body = await res.json().catch(() => ({}));
+                    throw new Error(body.detail || `Registration failed (${res.status})`);
+                }
+                showCoachMsg(`${a.displayName} registered as coach.`, false);
+                await loadCoaches();
+                setTimeout(closeCoachModal, 1100);
+            } catch (err) {
+                showCoachMsg(err.message || "Something went wrong — please try again.", true);
+            } finally {
+                coachSubmitting = false;
             }
-            showCoachMsg(`${a.displayName} registered as coach.`, false);
-            await loadCoaches();
-            setTimeout(closeCoachModal, 1100);
-        } catch (err) {
-            showCoachMsg(err.message || "Something went wrong — please try again.", true);
-        } finally {
-            coachSubmitting = false;
         }
-    }
 
-    async function removeCoach(athleteId) {
-        if (!IS_CLUB_ADMIN || isTournamentStarted()) { renderCoaches(); return; }
-        if (!confirm("Remove this coach from the tournament?")) return;
-        try {
-            const res = await fetch(`/api/tournaments/${TOURNAMENT_ID}/officials/coach/${athleteId}`, { method: "DELETE" });
-            if (!res.ok) {
-                const body = await res.json().catch(() => ({}));
-                throw new Error(body.detail || `Remove failed (${res.status})`);
+        async function removeCoach(athleteId) {
+            if (!IS_CLUB_ADMIN || isTournamentStarted()) { renderCoaches(); return; }
+            if (!confirm("Remove this coach from the tournament?")) return;
+            try {
+                const res = await fetch(`/api/tournaments/${TOURNAMENT_ID}/officials/coach/${athleteId}`, { method: "DELETE" });
+                if (!res.ok) {
+                    const body = await res.json().catch(() => ({}));
+                    throw new Error(body.detail || `Remove failed (${res.status})`);
+                }
+                await loadCoaches();
+            } catch (err) {
+                alert(err.message || "Failed to remove coach.");
             }
-            await loadCoaches();
-        } catch (err) {
-            alert(err.message || "Failed to remove coach.");
         }
-    }
 
-    // Hide the buttons live when the deadline / start time passes.
-    [REGISTRATION_DEADLINE, TOURNAMENT_START].forEach(moment => {
-        if (!moment) return;
-        const msLeft = moment.getTime() - Date.now();
-        if (msLeft > 0 && msLeft < 2147483647) {
-            setTimeout(() => { closeCoachModal(); renderCoaches(); }, msLeft + 1000);
-        }
-    });
+        // Hide the buttons live when the deadline / start time passes.
+        [REGISTRATION_DEADLINE, TOURNAMENT_START].forEach(moment => {
+            if (!moment) return;
+            const msLeft = moment.getTime() - Date.now();
+            if (msLeft > 0 && msLeft < 2147483647) {
+                setTimeout(() => { closeCoachModal(); renderCoaches(); }, msLeft + 1000);
+            }
+        });
 
-    loadCoaches();
-</script>
-{% endif %}
-{% if tournament.isRegistrationOpen %}</div>{% endif %}
+        loadCoaches();
+    </script>
+    {% endif %}
+    {% if tournament.isRegistrationOpen %}
+</div>{% endif %}
 
 {% if tournament.isRegistrationOpen %}
 <div class="t-panel" id="panel-documents" role="tabpanel" aria-labelledby="tab-documents" hidden>
-{% endif %}
-{# tournaments/{id}/documents — files in Firebase Storage, uploaded on the
-dashboard (or published there from the poomsae draw / brackets / results).
-Downloads go through /tournaments/{id}/documents/{docId}: login required. #}
-<section class="t-section" id="documents">
-    <div class="t-section-head{% if tournament.isRegistrationOpen %} t-visually-hidden{% endif %}">
-        <h2 class="t-h">Documents</h2>
-        {% if v.documents %}<span class="t-head-meta">{{ v.documents | length }} file{{ "s" if v.documents | length != 1 }}</span>{% endif %}
-    </div>
-    {% if v.documents %}
-    {% if not user %}
-    <p class="t-docs-lock">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-        <span><a class="t-link" href="/login">Log in</a> to download the documents.</span>
-    </p>
     {% endif %}
-    <ul class="t-docs{% if not user %} is-locked{% endif %}">
-        {% for d in v.documents %}
-        <li>
-            <a href="{{ d.url if user else '/login' }}" class="t-doc"{% if not user %} title="Log in to download"
-                data-doc-name="{{ d.name }}" onclick="return openDocLogin(this)"{% endif %}>
-                <span class="t-doc-kind">{{ d.kind }}</span>
-                <span class="t-doc-name" title="{{ d.name }}">{{ d.name }}</span>
-                {% if d.size %}<span class="t-doc-size">{{ d.size }}</span>{% endif %}
-                {% if user %}
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m0 0-5-5m5 5 5-5M5 20h14"/></svg>
-                {% else %}
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-                {% endif %}
-            </a>
-        </li>
-        {% endfor %}
-    </ul>
-    {% if not user %}
-    <dialog class="t-login-box" id="docLoginBox" aria-labelledby="docLoginTitle"
-        onclick="if (event.target === this) this.close()">
-        <div class="t-login-box-body">
-            <span class="t-login-box-icon">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-            </span>
-            <h3 id="docLoginTitle">Log in to download</h3>
-            <p class="t-login-box-doc" id="docLoginName"></p>
-            <p>Tournament documents are available to registered users only. Log in to your account
-                — or create one for free — and come back to this page to download the file.</p>
-            <div class="t-login-box-actions">
-                <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Cancel</button>
-                <a href="/login" class="btn btn-primary" id="docLoginBtn">Log in</a>
+    {# tournaments/{id}/documents — files in Firebase Storage, uploaded on the
+    dashboard (or published there from the poomsae draw / brackets / results).
+    Downloads go through /tournaments/{id}/documents/{docId}: login required. #}
+    <section class="t-section" id="documents">
+        <div class="t-section-head{% if tournament.isRegistrationOpen %} t-visually-hidden{% endif %}">
+            <h2 class="t-h">Documents</h2>
+            {% if v.documents %}<span class="t-head-meta">{{ v.documents | length }} file{{ "s" if v.documents | length
+                != 1 }}</span>{% endif %}
+        </div>
+        {% if v.documents %}
+        {% if not user %}
+        <p class="t-docs-lock">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="5" y="11" width="14" height="10" rx="2" />
+                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            </svg>
+            <span><a class="t-link" href="/login">Log in</a> to download the documents.</span>
+        </p>
+        {% endif %}
+        <ul class="t-docs{% if not user %} is-locked{% endif %}">
+            {% for d in v.documents %}
+            <li>
+                <a href="{{ d.url if user else '/login' }}" class="t-doc" {% if not user %} title="Log in to download"
+                    data-doc-name="{{ d.name }}" onclick="return openDocLogin(this)" {% endif %}>
+                    <span class="t-doc-kind">{{ d.kind }}</span>
+                    <span class="t-doc-name" title="{{ d.name }}">{{ d.name }}</span>
+                    {% if d.size %}<span class="t-doc-size">{{ d.size }}</span>{% endif %}
+                    {% if user %}
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 4v12m0 0-5-5m5 5 5-5M5 20h14" />
+                    </svg>
+                    {% else %}
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="5" y="11" width="14" height="10" rx="2" />
+                        <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                    </svg>
+                    {% endif %}
+                </a>
+            </li>
+            {% endfor %}
+        </ul>
+        {% if not user %}
+        <dialog class="t-login-box" id="docLoginBox" aria-labelledby="docLoginTitle"
+            onclick="if (event.target === this) this.close()">
+            <div class="t-login-box-body">
+                <span class="t-login-box-icon">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="5" y="11" width="14" height="10" rx="2" />
+                        <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                    </svg>
+                </span>
+                <h3 id="docLoginTitle">Log in to download</h3>
+                <p class="t-login-box-doc" id="docLoginName"></p>
+                <p>Tournament documents are available to registered users only. Log in to your account
+                    — or create one for free — and come back to this page to download the file.</p>
+                <div class="t-login-box-actions">
+                    <button type="button" class="btn btn-secondary"
+                        onclick="this.closest('dialog').close()">Cancel</button>
+                    <a href="/login" class="btn btn-primary" id="docLoginBtn">Log in</a>
+                </div>
+            </div>
+        </dialog>
+        <script>
+            function openDocLogin(link) {
+                const box = document.getElementById("docLoginBox");
+                if (!box || typeof box.showModal !== "function") return true;  // old browser: plain link to /login
+                document.getElementById("docLoginName").textContent = link.dataset.docName || "";
+                // Back to this tournament's Documents tab after logging in.
+                document.getElementById("docLoginBtn").href =
+                    "/login?next=" + encodeURIComponent(location.pathname + "#documents");
+                box.showModal();
+                return false;
+            }
+        </script>
+        {% endif %}
+        {% else %}
+        <div class="t-docs-empty">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+                <path d="M14 3v5h5M9 13h6M9 17h4" />
+            </svg>
+            <div>
+                <strong>No documents yet</strong>
+                <span>The invitation, competition rules and other files will be published here.</span>
             </div>
         </div>
-    </dialog>
-    <script>
-        function openDocLogin(link) {
-            const box = document.getElementById("docLoginBox");
-            if (!box || typeof box.showModal !== "function") return true;  // old browser: plain link to /login
-            document.getElementById("docLoginName").textContent = link.dataset.docName || "";
-            // Back to this tournament's Documents tab after logging in.
-            document.getElementById("docLoginBtn").href =
-                "/login?next=" + encodeURIComponent(location.pathname + "#documents");
-            box.showModal();
-            return false;
-        }
-    </script>
-    {% endif %}
-    {% else %}
-    <div class="t-docs-empty">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
-        <div>
-            <strong>No documents yet</strong>
-            <span>The invitation, competition rules and other files will be published here.</span>
-        </div>
-    </div>
-    {% endif %}
-</section>
-{% if tournament.isRegistrationOpen %}
+        {% endif %}
+    </section>
+    {% if tournament.isRegistrationOpen %}
 </div>
 
 <script>
@@ -2032,15 +2100,18 @@ Downloads go through /tournaments/{id}/documents/{docId}: login required. #}
                 <dt>Start</dt>
                 <dd>{% if v.start %}{{ v.start.label }}{% else %}{{ tba("") }}{% endif %}</dd>
                 <dt>Deadline</dt>
-                <dd>{% if v.deadline %}{{ v.deadline.date }}{% elif v.externalUrl %}See the registration site{% else %}{{ tba("") }}{% endif %}</dd>
+                <dd>{% if v.deadline %}{{ v.deadline.date }}{% elif v.externalUrl %}See the registration site{% else
+                    %}{{ tba("") }}{% endif %}</dd>
                 <dt>Venue</dt>
                 <dd>{{ tba(info.venue) }}</dd>
                 <dt>Address</dt>
                 <dd>
                     {{ info.address or v.location }}
-                    {% if info.mapUrl %}<a class="t-link t-maplink" href="{{ info.mapUrl }}" target="_blank" rel="noopener">Open map ↗</a>{% endif %}
+                    {% if info.mapUrl %}<a class="t-link t-maplink" href="{{ info.mapUrl }}" target="_blank"
+                        rel="noopener">Open map ↗</a>{% endif %}
                 </dd>
-                {% if v.courts %}<dt>Courts</dt><dd>{{ v.courts }}</dd>{% endif %}
+                {% if v.courts %}<dt>Courts</dt>
+                <dd>{{ v.courts }}</dd>{% endif %}
             </dl>
         </div>
 
@@ -2052,9 +2123,11 @@ Downloads go through /tournaments/{id}/documents/{docId}: login required. #}
                 <dt>Contact</dt>
                 <dd>{{ tba(info.contactName) }}</dd>
                 <dt>Email</dt>
-                <dd>{% if info.contactEmail %}<a class="t-link" href="mailto:{{ info.contactEmail }}">{{ info.contactEmail }}</a>{% else %}{{ tba("") }}{% endif %}</dd>
+                <dd>{% if info.contactEmail %}<a class="t-link" href="mailto:{{ info.contactEmail }}">{{
+                        info.contactEmail }}</a>{% else %}{{ tba("") }}{% endif %}</dd>
                 <dt>Phone</dt>
-                <dd>{% if info.contactPhone %}<a class="t-link" href="tel:{{ info.phoneHref }}">{{ info.contactPhone }}</a>{% else %}{{ tba("") }}{% endif %}</dd>
+                <dd>{% if info.contactPhone %}<a class="t-link" href="tel:{{ info.phoneHref }}">{{ info.contactPhone
+                        }}</a>{% else %}{{ tba("") }}{% endif %}</dd>
             </dl>
         </div>
 
