@@ -55,7 +55,11 @@
     border: 1px solid var(--border);
     border-radius: 12px;
     box-shadow: 0 1px 2px rgba(16, 20, 30, 0.05), 0 12px 32px -18px rgba(20, 44, 77, 0.35);
-    overflow: hidden;
+    /* No overflow:hidden — it would crop the "Add to calendar" menu. The
+       children round their own corners instead (11px = 12px minus the border).
+       z-index lifts the menu above the next sections, whose reveal animation
+       gives them their own stacking context. */
+    z-index: 5;
 }
 
 .t-stub {
@@ -71,6 +75,7 @@
         linear-gradient(160deg, rgba(255, 255, 255, 0.07), transparent 45%),
         var(--navy);
     border-top: 5px solid var(--disc);
+    border-radius: 11px 0 0 11px;
     text-align: center;
 }
 
@@ -124,6 +129,7 @@
 .t-hero-main {
     padding: clamp(1.1rem, 3vw, 1.75rem) clamp(1.1rem, 3.5vw, 2rem);
     border-top: 5px solid var(--disc);
+    border-radius: 0 11px 11px 0;
     min-width: 0;
 }
 
@@ -720,6 +726,7 @@ a.t-day:hover { border-color: var(--navy); }
         gap: 0.55rem;
         padding: 0.7rem 1.1rem;
         border-top-width: 4px;
+        border-radius: 11px 11px 0 0;
     }
 
     .t-stub::after {
@@ -734,6 +741,6 @@ a.t-day:hover { border-color: var(--navy); }
 
     .t-stub-day { font-size: 1.9rem; }
     .t-stub-time { margin: 0 0 0 auto; }
-    .t-hero-main { border-top: 0; }
+    .t-hero-main { border-top: 0; border-radius: 0 0 11px 11px; }
     .t-dl { grid-template-columns: 5.4rem minmax(0, 1fr); }
 }
